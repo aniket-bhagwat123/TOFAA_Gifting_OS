@@ -115,6 +115,11 @@ class CrmClientsService:
             self.tenants.set_status(tenant_id, TenantStatus.ACTIVE if active else TenantStatus.DEACTIVATED, actor)
         return {"tenantId": tenant_id}
 
+    def purge(self, tenant_id: str) -> dict[str, Any]:
+        """The CRM's "Delete client", after its own checks. Safe to repeat."""
+        self._check_enabled()
+        return {"tenantId": tenant_id, "deleted": self.tenants.purge(tenant_id)}
+
     def create(self, name: str, *, crm_user_id: str, crm_user_name: str) -> dict[str, Any]:
         """A new client organisation. One with exactly this name is returned instead, so a retry never makes two."""
         self._check_enabled()

@@ -1,7 +1,7 @@
 /** Client brand colours: the default, a readable version of any pick, and the main colours of a logo. */
 
-/** Preselected on Add client when there is no logo: the TOFAA CRM navy. */
-export const DEFAULT_COLOR = "#0F4C75";
+/** Preselected on Add client when there is no logo: Gifting OS's own primary colour (--brand in globals.css). */
+export const DEFAULT_COLOR = "#0B6B57";
 
 type Rgb = [number, number, number];
 export type Hsl = { h: number; s: number; l: number };

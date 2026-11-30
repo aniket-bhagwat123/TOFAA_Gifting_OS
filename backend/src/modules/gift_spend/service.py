@@ -13,6 +13,7 @@ from src.core.pagination import PaginationMeta, next_page_cursor
 from src.core.supabase import get_supabase_admin_client
 from src.modules.auth.rbac import Permission, require_permission
 from src.modules.auth.schemas import UserProfileResponse
+from src.modules.crm_people.groups import group_mirror
 from src.modules.gift_spend.schemas import (
     DefaultBudgetRead,
     DefaultBudgetSet,
@@ -87,39 +88,10 @@ class GiftSpendService:
         group_id: str | None = None,
     ) -> RecipientGroupRead:
         self._require_tenant(tenant_id, actor, Permission.GIFT_SPEND_MANAGE)
-        if group_id:
-            self._require_not_crm_managed(tenant_id, [group_id])
-        result = self._rpc(
-            "save_spend_recipient_group",
-            {
-                "p_tenant_id": tenant_id,
-                "p_group_id": group_id,
-                "p_name": payload.name,
-                "p_recipient_ids": [str(recipient_id) for recipient_id in payload.recipient_ids],
-                "p_actor_id": actor.id,
-            },
-        )
-        if not result:
-            raise HTTPException(status_code=409, detail="Recipient group could not be saved.")
-        group = result[0] if isinstance(result, list) else result
-        return RecipientGroupRead.model_validate(
-            {**group, "recipient_ids": [str(recipient_id) for recipient_id in payload.recipient_ids]}
-        )
-
-    def _require_not_crm_managed(self, tenant_id: str, group_ids: list[str]) -> None:
-        """Groups copied from the CRM change there only; an edit here would be overwritten by the next sync."""
-        rows = (
-            self.database.table("spend_recipient_groups")
-            .select("*")  # "*" also works before the crm_group_id column exists
-            .eq("tenant_id", tenant_id)
-            .in_("id", group_ids)
-            .execute()
-            .data
-            or []
-        )
-        names = [str(row.get("name")) for row in rows if isinstance(row, dict) and row.get("crm_group_id")]
-        if names:
-            raise HTTPException(status_code=409, detail=f"Managed in TOFAA CRM, so it can't be changed here: {', '.join(names[:3])}.")
+        ids = [str(recipient_id) for recipient_id in payload.recipient_ids]
+        saved_id = group_mirror.save(tenant_id, actor, payload.name, ids, group_id)
+        row = self.database.table("spend_recipient_groups").select("*").eq("tenant_id", tenant_id).eq("id", saved_id).execute().data[0]
+        return RecipientGroupRead.model_validate({**row, "recipient_ids": ids})
 
     @staticmethod
     def _default_budget_error(exc: APIError) -> HTTPException:
@@ -209,48 +181,38 @@ class GiftSpendService:
 
     def delete_group(self, tenant_id: str, group_id: str, actor: UserProfileResponse) -> None:
         self._require_tenant(tenant_id, actor, Permission.GIFT_SPEND_MANAGE)
-        self._require_not_crm_managed(tenant_id, [group_id])
-        try:
-            result = (
-                self.database.table("spend_recipient_groups")
-                .delete()
-                .eq("tenant_id", tenant_id)
-                .eq("id", group_id)
-                .select("id")
-                .execute()
-            )
-        except APIError as exc:
-            logger.exception("Could not delete saved recipient group")
-            if exc.code == "23503":
-                raise HTTPException(
-                    status_code=409,
-                    detail="This group has been imported into an occasion and cannot be deleted.",
-                ) from exc
-            raise HTTPException(status_code=409, detail="Recipient group could not be deleted.") from exc
-        if not result.data:
+        deleted, blocked = self.remove_groups(tenant_id, [group_id], actor)
+        if blocked:
+            raise HTTPException(status_code=409, detail="This group has been imported into an occasion and cannot be deleted.")
+        if not deleted:
             raise HTTPException(status_code=404, detail="Recipient group not found.")
 
     def bulk_delete_groups(self, tenant_id: str, group_ids: list[str], actor: UserProfileResponse) -> tuple[int, list[str]]:
-        """Delete many groups in one query. If an occasion uses some of them the database refuses the lot, so the rest are tried one by one
-        and the names of the ones that are in use are returned."""
         self._require_tenant(tenant_id, actor, Permission.GIFT_SPEND_MANAGE)
-        self._require_not_crm_managed(tenant_id, group_ids)
+        return self.remove_groups(tenant_id, group_ids, actor)
+
+    def remove_groups(self, tenant_id: str, group_ids: list[str], actor: UserProfileResponse) -> tuple[int, list[str]]:
+        """Delete groups here, then in the CRM. Many go in one query; if an occasion uses some of them the database refuses
+        the lot, so they are tried one by one and the names of the ones in use are returned. Callers check permission."""
         db = self.database
-        try:
-            rows = db.table("spend_recipient_groups").delete().eq("tenant_id", tenant_id).in_("id", group_ids).select("id").execute().data or []
-            return len(rows), []
-        except APIError as exc:
-            if exc.code != "23503":
-                logger.exception("Could not delete recipient groups")
-                raise HTTPException(status_code=409, detail="Recipient groups could not be deleted.") from exc
-        names = {str(r["id"]): r.get("name") for r in db.table("spend_recipient_groups").select("id,name").eq("tenant_id", tenant_id).in_("id", group_ids).execute().data or []}
-        deleted, blocked = 0, []
-        for gid in group_ids:
+        table = lambda: db.table("spend_recipient_groups")  # noqa: E731
+        with group_mirror.lock:
+            found = {str(r["id"]): r for r in table().select("*").eq("tenant_id", tenant_id).in_("id", group_ids).execute().data or []}
+            gone: list[str] = []
+            blocked: list[str] = []
             try:
-                deleted += len(db.table("spend_recipient_groups").delete().eq("tenant_id", tenant_id).eq("id", gid).select("id").execute().data or [])
-            except APIError:
-                blocked.append(str(names.get(gid) or gid))
-        return deleted, blocked
+                gone = [str(r["id"]) for r in table().delete().eq("tenant_id", tenant_id).in_("id", group_ids).select("id").execute().data or []]
+            except APIError as exc:
+                if exc.code != "23503":
+                    logger.exception("Could not delete recipient groups")
+                    raise HTTPException(status_code=409, detail="Recipient groups could not be deleted.") from exc
+                for gid in group_ids:
+                    try:
+                        gone += [str(r["id"]) for r in table().delete().eq("tenant_id", tenant_id).eq("id", gid).select("id").execute().data or []]
+                    except APIError:
+                        blocked.append(str(found.get(gid, {}).get("name") or gid))
+            group_mirror.delete_in_crm(tenant_id, actor, [str(found[g]["crm_group_id"]) for g in gone if found.get(g, {}).get("crm_group_id")])
+        return len(gone), blocked
 
     def import_group(
         self,

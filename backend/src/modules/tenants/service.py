@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import HTTPException
+from postgrest.exceptions import APIError
 from supabase import Client
 
 from src.core import audit, images
@@ -20,6 +21,14 @@ from src.modules.tenants.schemas import TenantCreate, TenantList, TenantRead, Te
 logger = logging.getLogger(__name__)
 
 COLOR_NOT_READY = "The brand colour could not be saved, so nothing was changed. An admin needs to apply the database migration 20261204100000_tenant_brand_color.sql, then try again."
+
+
+PURGE_REFUSALS = {
+    "tenant_has_orders": "This client can't be deleted because it has confirmed gift requests, gifts or credit payments.",
+    "internal_tenant": "TOFAA's own organisation can't be deleted.",
+    "tenant_has_staff": "This client can't be deleted because a TOFAA team member belongs to it.",
+    "PGRST202": "Deleting clients needs a database update first. Apply the migration 20261205100000_purge_tenant.sql.",
+}
 
 
 class TenantService:
@@ -262,6 +271,22 @@ class TenantService:
         if not domain or "." not in domain or " " in domain:
             raise HTTPException(status_code=422, detail="Email domain is invalid.")
         return domain
+
+    def purge(self, tenant_id: str) -> bool:
+        """Delete a client and everything of theirs for good, their sign-ins too (database function purge_tenant: all or
+        nothing). False when there was nothing left to delete. Callers check permission."""
+        try:
+            result = self.database.rpc("purge_tenant", {"p_tenant_id": tenant_id}).execute().data or {}
+        except APIError as exc:
+            for code, message in PURGE_REFUSALS.items():
+                if code in str(exc.message) or code == exc.code:
+                    raise HTTPException(status_code=409, detail=message) from exc
+            logger.exception("Could not delete client %s", tenant_id)
+            raise HTTPException(status_code=500, detail="The client could not be deleted. Nothing was removed.") from exc
+        for url in result.get("files") or []:
+            images.remove_image(self.database, url)
+        lookups.clear()
+        return bool(result.get("found"))
 
 
 tenant_service = TenantService()

@@ -215,6 +215,17 @@ class ClientLogin(ClientWriter):
     is_active: bool | None = None
 
 
+class ClientRemoval(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    tenant_id: UUID
+
+
+@clients_router.post("/purge")
+def purge_client(body: ClientRemoval) -> dict:
+    return {"data": crm_clients_service.purge(str(body.tenant_id)), "message": "Client deleted."}
+
+
 @clients_router.post("/details")
 def change_details(body: ClientDetails) -> dict:
     changes = {k: getattr(body, k) for k in ("legal_name", "gstin", "email_domain") if k in body.model_fields_set}

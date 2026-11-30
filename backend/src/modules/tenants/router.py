@@ -8,10 +8,12 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request, status
 from starlette.concurrency import run_in_threadpool
 
 from src.core import audit
+from src.core.errors import ApiError
 from src.core.schema import ApiResponse
 from src.modules.auth.authorization import SuperAdminDep
 from src.modules.auth.dependencies import CurrentUserDep
 from src.modules.auth.rbac import Role
+from src.modules.crm_people.client import crm_people
 from src.modules.tenants.models import TenantStatus
 from src.modules.tenants.schemas import TenantCreate, TenantList, TenantRead, TenantUpdate, TenantUserUpsert
 from src.modules.tenants.service import tenant_service
@@ -129,6 +131,22 @@ def update_tenant(
     )
     response_data = updated.model_copy(update={"invitation_warning": warning_msg}) if warning_msg else updated
     return ApiResponse(data=response_data, message="Tenant updated successfully.")
+
+
+@router.delete("/{tenant_id}", response_model=ApiResponse[dict])
+def delete_tenant(tenant_id: UUID, actor: SuperAdminDep) -> ApiResponse[dict]:
+    """Permanently delete a client here and in TOFAA CRM. The CRM, when it knows this client, checks it for deals and
+    orders first and then asks us to remove it; otherwise it is removed here only."""
+    if crm_people.configured():
+        try:
+            crm_people.call("DELETE", "/tenant", str(tenant_id), actor, linked_retry=False)
+            return ApiResponse(data={}, message="Client deleted.")
+        except ApiError as exc:
+            if (exc.data or {}).get("code") != "TENANT_NOT_LINKED":
+                raise
+    if not tenant_service.purge(str(tenant_id)):
+        raise HTTPException(status_code=404, detail="Client not found.")
+    return ApiResponse(data={}, message="Client deleted.")
 
 
 @router.put("/{tenant_id}/logo", response_model=ApiResponse[TenantRead])

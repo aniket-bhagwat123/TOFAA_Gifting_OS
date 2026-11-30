@@ -1,8 +1,8 @@
-"""Recipient groups copied from the CRM: what a sync changes, and that copied groups are read-only here."""
+"""Recipient groups copied from the CRM: what a sync changes, and that changes made here are saved in the CRM."""
 import pytest
-from fastapi import HTTPException
 
-from src.modules.crm_people.groups import plan
+from src.modules.crm_people.client import crm_people
+from src.modules.crm_people.groups import GroupMirror, plan
 from src.modules.gift_spend.service import gift_spend_service
 
 T = "11111111-1111-1111-1111-111111111111"
@@ -53,28 +53,56 @@ class _Query:
 
 
 class _Db:
-    def __init__(self, rows):
-        self.rows = rows
+    def __init__(self, **tables):
+        self.tables = tables
 
     def table(self, name):
-        return _Query(self.rows)
+        return _Query(self.tables.get(name, []))
 
 
-def test_editing_or_deleting_a_crm_group_is_refused(monkeypatch):
-    db = _Db([{"id": "g1", "name": "Diwali", "crm_group_id": "g1"}])
-    monkeypatch.setattr(gift_spend_service, "database", db)
+def _crm(monkeypatch):
+    """Records the calls to the CRM and answers like it."""
+    calls = []
+
+    def call(method, path, tenant_id, actor, **kwargs):
+        calls.append((method, path, kwargs.get("json")))
+        return {"id": "crm-1", "name": (kwargs.get("json") or {}).get("name"), "updatedAt": None}
+
+    monkeypatch.setattr(crm_people, "call", call)
+    monkeypatch.setattr(crm_people, "company_id", lambda *a: "company-1")
+    return calls
+
+
+@pytest.mark.parametrize("group_id,crm_id,method,path,action", [
+    (None, None, "POST", "/people-groups", "create"),          # made here
+    ("os-1", None, "POST", "/people-groups", "update"),        # so far only here
+    ("os-1", "crm-1", "PUT", "/people-groups/crm-1", "update"),
+])
+def test_saving_a_group_saves_it_in_the_crm_and_copies_it_here(monkeypatch, group_id, crm_id, method, path, action):
+    calls, applied = _crm(monkeypatch), []
+    db = _Db(spend_recipient_groups=[{"id": "os-1", "crm_group_id": crm_id}], spend_recipient_group_members=[{"recipient_id": "old"}])
+    monkeypatch.setattr(GroupMirror, "db", property(lambda self: db))
+    monkeypatch.setattr(GroupMirror, "_apply", lambda self, change: applied.append(change))
+    local_id = GroupMirror().save(T, None, " Diwali ", ["a"], group_id)
+    assert (calls[0][0], calls[0][1], calls[0][2]["name"], calls[0][2]["recipientIds"]) == (method, path, "Diwali", ["a"])
+    [change] = applied
+    assert (local_id, change.action, change.crm_group_id, change.add) == (group_id or "crm-1", action, "crm-1", ["a"])
+    assert change.remove == (["old"] if group_id else [])
+
+
+def test_deleting_a_group_deletes_it_in_the_crm_too(monkeypatch):
+    calls = _crm(monkeypatch)
+    monkeypatch.setattr(gift_spend_service, "database", _Db(spend_recipient_groups=[{"id": "g1", "name": "Diwali", "crm_group_id": "crm-1"}]))
     monkeypatch.setattr(gift_spend_service, "_require_tenant", lambda *a: None)
-    for call in (lambda: gift_spend_service.delete_group(T, "g1", None), lambda: gift_spend_service.bulk_delete_groups(T, ["g1"], None)):
-        with pytest.raises(HTTPException) as err:
-            call()
-        assert err.value.status_code == 409 and "Diwali" in err.value.detail
+    gift_spend_service.delete_group(T, "g1", None)
+    assert calls == [("POST", "/people-groups/bulk-delete", {"groupIds": ["crm-1"]})]
 
 
 def test_a_group_left_under_an_earlier_client_is_made_again_for_the_new_one(monkeypatch):
     """The CRM account was linked to another client: the old copy is detached (not deleted), the new one gets its own id."""
     from postgrest.exceptions import APIError
 
-    from src.modules.crm_people.groups import Change, GroupMirror
+    from src.modules.crm_people.groups import Change
 
     rows = [{"id": "g1", "tenant_id": "old", "name": "Diwali", "crm_group_id": "g1"}]
     done = []

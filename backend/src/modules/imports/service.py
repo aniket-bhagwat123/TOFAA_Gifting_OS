@@ -12,6 +12,7 @@ from src.core.supabase import get_supabase_admin_client
 from src.modules.auth.rbac import Permission, require_permission
 from src.modules.auth.schemas import UserProfileResponse
 from src.modules.imports.schemas import ImportBatchFinish, ImportBatchList, ImportBatchRead, ImportBatchStart, RevertResult
+from src.modules.gift_spend.service import gift_spend_service
 from src.modules.recipients.service import recipient_service
 from src.modules.tenants.service import tenant_service
 
@@ -98,8 +99,8 @@ class ImportService:
             empty = [g for g in created if g not in still_used]
             if empty:
                 try:
-                    removed_groups = len(db.table("spend_recipient_groups").delete().eq("tenant_id", tenant_id).in_("id", empty).select("id").execute().data or [])
-                except Exception:  # noqa: BLE001 - a group an occasion already uses is kept
+                    removed_groups, _ = gift_spend_service.remove_groups(tenant_id, empty, actor)  # one an occasion uses is kept
+                except Exception:  # noqa: BLE001 - the people are already removed; the empty groups can be deleted by hand
                     removed_groups = 0
         db.table(TABLE).update({"status": "REVERTED", "reverted_at": now, "reverted_by_name": _name(actor)}).eq("tenant_id", tenant_id).eq("id", batch_id).execute()
         return RevertResult(recipients_removed=len(ids), groups_removed=removed_groups)

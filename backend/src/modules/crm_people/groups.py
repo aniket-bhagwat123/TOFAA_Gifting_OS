@@ -1,4 +1,5 @@
-"""Recipient groups copied from the CRM (the master copy), after the People mirror is up to date.
+"""Recipient groups: the CRM holds the master copy. Changes made here are saved there (`save`, `delete_in_crm`) and the
+CRM's own changes are copied here after the People mirror is up to date (`sync`).
 
 The CRM sends a full snapshot: every group of every linked client, with its members. Each run works out what differs
 (`plan`) and applies only that. A group that carries `crm_group_id` is managed in the CRM:
@@ -14,11 +15,13 @@ Preview without writing anything:  python -m src.modules.crm_people.groups
 """
 
 import logging
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import uuid4
 
+from fastapi import HTTPException
 from postgrest.exceptions import APIError
 
 from src.core.supabase import get_supabase_admin_client
@@ -78,6 +81,10 @@ def _all(query: Callable[[], Any]) -> list[dict[str, Any]]:
 
 
 class GroupMirror:
+    def __init__(self) -> None:
+        # One writer at a time: a background sync must not copy a group while it is being saved or deleted here.
+        self.lock = threading.RLock()
+
     @property
     def db(self):
         return get_supabase_admin_client()
@@ -109,7 +116,40 @@ class GroupMirror:
                                            .in_("tenant_id", tenants).is_("deleted_at", "null").order("id"))}
         return plan(snapshot, existing, members, live)
 
+    def save(self, tenant_id: str, actor: Any, name: str, recipient_ids: list[str], group_id: str | None = None) -> str:
+        """Save a group in the CRM, then copy the result here. A group that so far exists only here is created there.
+        Returns the id of the group here."""
+        db = self.db
+        with self.lock:
+            crm_id, have = None, set()
+            if group_id:
+                rows = db.table("spend_recipient_groups").select("id,crm_group_id").eq("tenant_id", tenant_id).eq("id", group_id).execute().data
+                if not rows:
+                    raise HTTPException(status_code=404, detail="Recipient group not found.")
+                crm_id = rows[0].get("crm_group_id")
+                have = {str(r["recipient_id"]) for r in db.table("spend_recipient_group_members").select("recipient_id")
+                        .eq("tenant_id", tenant_id).eq("group_id", group_id).execute().data or []}
+            body: dict[str, Any] = {"name": name.strip(), "recipientIds": recipient_ids}
+            if crm_id:
+                saved = crm_people.call("PUT", f"/people-groups/{crm_id}", tenant_id, actor, json=body)
+            else:
+                body["companyId"] = crm_people.company_id(tenant_id, actor)
+                saved = crm_people.call("POST", "/people-groups", tenant_id, actor, json=body)
+            local_id, want = group_id or str(saved["id"]), set(recipient_ids)
+            self._apply(Change("update" if group_id else "create", local_id, tenant_id, saved["name"], str(saved["id"]),
+                               sorted(want - have), sorted(have - want), saved.get("updatedAt")))
+        lookups.clear()
+        return local_id
+
+    def delete_in_crm(self, tenant_id: str, actor: Any, crm_ids: list[str]) -> None:
+        if crm_ids:
+            crm_people.call("POST", "/people-groups/bulk-delete", tenant_id, actor, json={"groupIds": crm_ids})
+
     def sync(self) -> int:
+        with self.lock:
+            return self._sync()
+
+    def _sync(self) -> int:
         changes = self.pending()
         if not changes:
             return 0

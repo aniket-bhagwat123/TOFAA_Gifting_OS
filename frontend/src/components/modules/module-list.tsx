@@ -210,7 +210,9 @@ export function ModuleList({ moduleKey }: { moduleKey: string }) {
     setDialog({
       kind: "confirm",
       title: `Delete this ${noun}?`,
-      message: `This can't be undone.`,
+      message: moduleKey === "clients"
+        ? `Permanently delete ${String(row.name ?? "this client")} here and in TOFAA CRM, with its people, groups, occasions, requests, budgets and sign-ins? This can't be undone.`
+        : `Are you sure you want to delete this ${noun}?`,
       confirmLabel: "Yes, delete",
       destructive: true,
       icon: "delete",
@@ -300,7 +302,7 @@ export function ModuleList({ moduleKey }: { moduleKey: string }) {
   const rowButtons = (row: Record<string, unknown>) => <>
     {canEdit && moduleKey === "clients" && <Button size="sm" variant="secondary" onClick={() => setClientEditTarget(row)}>Edit</Button>}
     {canEdit && moduleKey !== "clients" && <Button size="sm" variant="secondary" onClick={() => { setFieldErrors({}); setSelectedRecipientIds(Array.isArray(row.recipientIds) ? row.recipientIds.map(String) : []); setEditor(row); }}>Edit</Button>}
-    {config.deletePath && <Button size="sm" variant="secondary" className="text-rose-700" onClick={() => void deleteRecord(row)}>Delete</Button>}
+    {config.deletePath && (moduleKey !== "clients" || user?.platformRole === "SUPER_ADMIN") && <Button size="sm" variant="secondary" className="text-rose-700" onClick={() => void deleteRecord(row)}>Delete</Button>}
     {actionsFor(row).map((action) => <Button key={action.label} size="sm" variant="secondary" onClick={() => void runAction(action)}>{action.label}</Button>)}
   </>;
   const loadingFirst = entry?.status === "loading" && !entry.data;
@@ -377,7 +379,7 @@ export function ModuleList({ moduleKey }: { moduleKey: string }) {
             })}
           </div>
     </FormPanel>
-    <DeleteDialog open={dialog?.kind === "confirm" && dialog.icon === "delete"} busy={saving} message={dialog?.kind === "confirm" ? `Are you sure you want to delete this ${noun}?` : ""} onConfirm={() => void (dialog?.kind === "confirm" && dialog.onConfirm())} onClose={() => setDialog(null)} />
+    <DeleteDialog open={dialog?.kind === "confirm" && dialog.icon === "delete"} busy={saving} message={dialog?.kind === "confirm" ? dialog.message : ""} onConfirm={() => void (dialog?.kind === "confirm" && dialog.onConfirm())} onClose={() => setDialog(null)} />
     <Sheet open={!!dialog && !(dialog.kind === "confirm" && dialog.icon === "delete")} locked={saving} zIndex="z-[90]" labelledBy="action-dialog-title" className="max-w-md" onClose={() => setDialog(null)}>
       {dialog && <>
         <div className={`mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full ${dialog.kind === "confirm" && dialog.destructive ? "bg-rose-50 text-rose-600" : "bg-brand/10 text-brand"}`}>
