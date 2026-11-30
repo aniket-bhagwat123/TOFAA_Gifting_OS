@@ -2,7 +2,7 @@
  * Caches only what is safe to share: build assets, fonts, icons and images (same origin).
  * Never caches API calls or page HTML, so signed-in data is never stored on the device or shown to the next user.
  * Bump VERSION to drop every old cache. */
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC = `tofaa-static-${VERSION}`;
 const IMAGES = `tofaa-images-${VERSION}`;
 const SHELL = `tofaa-shell-${VERSION}`;

@@ -25,6 +25,7 @@ from src.modules.recipients import completeness
 from src.modules.recipients.schemas import (
     GroupRef,
     NextOccasion,
+    OccasionRef,
     RecipientCreate,
     RecipientList,
     RecipientRead,
@@ -80,6 +81,26 @@ def next_occasion(row: dict[str, Any], today: date | None = None) -> NextOccasio
 
 def _city(row: dict[str, Any]) -> str:
     return str(row.get("city") or (row.get("address") or {}).get("city") or "")
+
+
+def person_events(database: Client, tenant_id: str, ids: list[str]) -> dict[str, list[OccasionRef]]:
+    """Each person's active events, soonest date first: their own and those they take part in."""
+    def events(column: str, values: list[str]) -> list[dict]:
+        return (database.table("events").select("id,recipient_id,event_name,event_date").eq("tenant_id", tenant_id)
+                .eq("is_active", True).in_(column, values).order("event_date").execute().data or [])
+
+    joined = (database.table("event_participants").select("event_id,recipient_id").eq("tenant_id", tenant_id)
+              .in_("recipient_id", ids).execute().data or [])
+    rows = {r["id"]: r for r in events("recipient_id", ids)}
+    if joined:
+        rows |= {r["id"]: r for r in events("id", sorted({j["event_id"] for j in joined}))}
+    pairs = {(str(r["recipient_id"]), r["id"]) for r in rows.values() if r.get("recipient_id")}
+    pairs |= {(str(j["recipient_id"]), j["event_id"]) for j in joined if j["event_id"] in rows}
+    found: dict[str, list[OccasionRef]] = {}
+    for person, event in sorted(pairs, key=lambda p: str(rows[p[1]]["event_date"])):
+        if person in ids:
+            found.setdefault(person, []).append(OccasionRef(name=rows[event]["event_name"], date=rows[event]["event_date"]))
+    return found
 
 
 def _read(row: dict[str, Any], today: date | None = None) -> RecipientRead:
@@ -269,14 +290,20 @@ class RecipientService:
                 skipped.setdefault(str(row["recipient_id"]), set()).add(str(row["field_key"]))
             return skipped
 
-        by_person, related, occasions, addresses, preferences, skipped = run_parallel(
+        def event_lookup() -> dict[str, list[OccasionRef]]:
+            return person_events(self.database, tenant_id, ids)
+
+        by_person, related, occasions, addresses, preferences, skipped, events = run_parallel(
             guarded(group_lookup),
             guarded(lambda: counts("recipient_relationships")),
             guarded(lambda: counts("events", extra=lambda q: q.eq("is_active", True))),
             guarded(lambda: counts("recipient_addresses")),
             guarded(lambda: counts("recipient_preferences")),
             guarded(skipped_fields),
+            guarded(event_lookup),
         )
+        for item in items:
+            item.events = (events or {}).get(item.id, [])
         if by_person is not None:
             for item in items:
                 item.groups = sorted(by_person.get(item.id, []), key=lambda group: group.name.lower())

@@ -134,6 +134,13 @@ class NextOccasion(BaseModel):
     days_away: int
 
 
+class OccasionRef(BaseModel):
+    """A dated event of a person's, their own or one they take part in."""
+
+    name: str
+    date: date
+
+
 class GroupRef(BaseModel):
     """A recipient group a person belongs to, as shown beside their name."""
 
@@ -172,6 +179,7 @@ class RecipientRead(BaseModel):
     next_occasion: NextOccasion | None = None
     completeness: dict | None = None
     # Filled in on the list only.
+    events: list[OccasionRef] = Field(default_factory=list)
     groups: list[GroupRef] = Field(default_factory=list)
 
 

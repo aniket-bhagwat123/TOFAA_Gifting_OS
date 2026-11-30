@@ -128,7 +128,7 @@ export function OccasionSend({ occasionId }: { occasionId: string }) {
     </Card> : <form noValidate onSubmit={send} className="space-y-6">
       <Card className="space-y-7 p-6 sm:p-8">
         <label className="block space-y-1.5 text-sm font-medium text-ink"><span className="text-base font-semibold">1. Budget for each person (₹)</span>
-          <input type="number" min={1} step="any" inputMode="decimal" value={budget} onChange={(event) => { setBudget(event.target.value); setError(null); }} placeholder="e.g. 2500" className={inputClass} />
+          <input type="number" min={1} step="any" inputMode="decimal" value={budget} onChange={(event) => { setBudget(event.target.value); setError(null); }} placeholder="Enter budget" className={inputClass} />
           <span className="block text-xs font-normal text-muted">{creditsEach !== null ? `About ${num(creditsEach)} credits each.` : "The same amount for everyone you pick."}</span>
         </label>
 
@@ -154,7 +154,7 @@ export function OccasionSend({ occasionId }: { occasionId: string }) {
         </div>
 
         <label className="block space-y-1.5 text-sm font-medium text-ink">Note for TOFAA <span className="font-normal text-muted">(optional)</span>
-          <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={2000} placeholder="Preferences, message, anything to know" className={inputClass} />
+          <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={2000} placeholder="Enter note" className={inputClass} />
         </label>
       </Card>
 

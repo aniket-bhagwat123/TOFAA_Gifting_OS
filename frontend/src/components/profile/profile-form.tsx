@@ -62,10 +62,10 @@ export function ProfileForm() {
       <form onSubmit={save} noValidate className="flex flex-1 flex-col space-y-4">
         <InputField label="Full name" name="fullName" placeholder="Enter your full name" icon={<UserRound size={16} />} value={form.fullName} onChange={set("fullName")} error={errors.fullName} autoComplete="name" maxLength={150} required />
         <InputField label="Email" name="email" type="email" placeholder="Enter your email address" icon={<Mail size={16} />} value={form.email} onChange={set("email")} error={errors.email} autoComplete="email" maxLength={254} required hint="Changing this changes the email you sign in with." />
-        <InputField label="Mobile number" name="mobileNumber" type="tel" icon={<Smartphone size={16} />} value={form.mobileNumber} onChange={set("mobileNumber")} error={errors.mobileNumber} autoComplete="tel" placeholder="Enter mobile number, e.g. +919876543210" />
+        <InputField label="Mobile number" name="mobileNumber" type="tel" icon={<Smartphone size={16} />} value={form.mobileNumber} onChange={set("mobileNumber")} error={errors.mobileNumber} autoComplete="tel" placeholder="Enter mobile number" />
         <div className="space-y-1.5">
           <p className="text-xs font-medium text-ink">Role</p>
-          <p className="flex min-h-[38px] items-center gap-2 rounded-md border border-line bg-slate-50 px-3 py-2 text-sm text-muted"><Briefcase size={16} aria-hidden />{ROLE_LABEL[user.platformRole]}</p>
+          <p className="flex min-h-[2.65rem] items-center gap-2 rounded-xl border border-line bg-slate-50 px-3 py-2 text-sm text-muted"><Briefcase size={16} aria-hidden />{ROLE_LABEL[user.platformRole]}</p>
         </div>
         <div className="mt-auto flex justify-end gap-2 pt-1">
           <Button variant="ghost" disabled={!dirty || saving} onClick={() => { setForm(saved); setErrors({}); }}>Reset</Button>

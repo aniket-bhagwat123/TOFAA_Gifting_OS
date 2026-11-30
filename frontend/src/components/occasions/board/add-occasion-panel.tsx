@@ -124,11 +124,11 @@ export function AddOccasionPanel({ open, editing, prefilledDate, tenantId, onClo
       {company ? <>
         <section className="space-y-4"><h3 className={sectionTitle}>1. Event Details</h3>
           <div><label htmlFor="occ-name" className={fieldLabel}>Event Name<RequiredMark /></label>
-            <input id="occ-name" value={form.eventName} onChange={(event) => set({ eventName: event.target.value })} maxLength={150} placeholder="e.g. Annual Day Celebration" aria-invalid={!!errors.eventName} className={cn(inputClass, errors.eventName && "border-rose-400")} />{error("eventName")}</div>
+            <input id="occ-name" value={form.eventName} onChange={(event) => set({ eventName: event.target.value })} maxLength={150} placeholder="Enter event name" aria-invalid={!!errors.eventName} className={cn(inputClass, errors.eventName && "border-rose-400")} />{error("eventName")}</div>
           <div><label htmlFor="occ-category" className={fieldLabel}>Event Category<RequiredMark /></label>
             <select id="occ-category" value={form.category} onChange={(event) => set({ category: event.target.value })} aria-invalid={!!errors.category} className={cn(inputClass, errors.category && "border-rose-400")}><option value="">Select category</option>{categories.map((name) => <option key={name} value={name}>{name}</option>)}</select>{error("category")}</div>
           <div><label htmlFor="occ-description" className={fieldLabel}>Description <span className="font-normal text-muted">(Optional)</span></label>
-            <textarea id="occ-description" rows={3} maxLength={DESCRIPTION_MAX} value={form.description} onChange={(event) => set({ description: event.target.value })} placeholder="Add more details about the event…" className={inputClass} /><p className="mt-1 text-right text-xs text-muted">{form.description.length}/{DESCRIPTION_MAX}</p></div>
+            <textarea id="occ-description" rows={3} maxLength={DESCRIPTION_MAX} value={form.description} onChange={(event) => set({ description: event.target.value })} placeholder="Enter description" className={inputClass} /><p className="mt-1 text-right text-xs text-muted">{form.description.length}/{DESCRIPTION_MAX}</p></div>
         </section>
         <section className="space-y-3 border-t border-line/70 pt-5"><h3 className={sectionTitle}>2. Event Date</h3>
           <DatePickerField id="occ-date" label="Event Date" required value={form.date} onChange={(value) => set({ date: value })} error={errors.date} minDate={new Date(new Date().getFullYear() - 1, 0, 1)} />
@@ -148,7 +148,7 @@ export function AddOccasionPanel({ open, editing, prefilledDate, tenantId, onClo
           <div><label htmlFor="occ-type" className={fieldLabel}>Occasion<RequiredMark /></label>
             <select id="occ-type" value={form.occasionType} onChange={(event) => set({ occasionType: event.target.value })} aria-invalid={!!errors.occasionType} className={cn(inputClass, errors.occasionType && "border-rose-400")}><option value="">Select occasion</option>{OCCASION_TYPES.map((name) => <option key={name} value={name}>{name}</option>)}</select>{error("occasionType")}</div>
           {form.occasionType === "Other" && <div><label htmlFor="occ-custom" className={fieldLabel}>Occasion name<RequiredMark /></label>
-            <input id="occ-custom" value={form.customName} onChange={(event) => set({ customName: event.target.value })} maxLength={150} placeholder="e.g. Promotion" className={cn(inputClass, errors.customName && "border-rose-400")} />{error("customName")}</div>}
+            <input id="occ-custom" value={form.customName} onChange={(event) => set({ customName: event.target.value })} maxLength={150} placeholder="Enter occasion name" className={cn(inputClass, errors.customName && "border-rose-400")} />{error("customName")}</div>}
           <DatePickerField id="occ-date" label="Occasion Date" required value={form.date} onChange={(value) => set({ date: value })} error={errors.date} minDate={new Date(new Date().getFullYear() - 1, 0, 1)} />
           <label className="flex items-center gap-2.5 text-sm text-ink"><input type="checkbox" checked={form.repeat} onChange={(event) => set({ repeat: event.target.checked })} className="h-5 w-5 accent-brand" />Repeat every year</label>
         </section>
@@ -157,7 +157,7 @@ export function AddOccasionPanel({ open, editing, prefilledDate, tenantId, onClo
       <section className="space-y-3 border-t border-line/70 pt-5"><h3 className={sectionTitle}>{company ? "3. Planning Preferences" : "3. Priority & Notes"}</h3>
         <div><span className={fieldLabel}>Priority</span><Pills label="Priority" value={form.priority} options={PRIORITIES} onChange={(value) => set({ priority: value as Priority })} /></div>
         <div><label htmlFor="occ-notes" className={fieldLabel}>Internal Notes <span className="font-normal text-muted">(Optional)</span></label>
-          <textarea id="occ-notes" rows={3} maxLength={2000} value={form.notes} onChange={(event) => set({ notes: event.target.value })} placeholder="Add any useful context…" className={inputClass} /></div>
+          <textarea id="occ-notes" rows={3} maxLength={2000} value={form.notes} onChange={(event) => set({ notes: event.target.value })} placeholder="Enter notes" className={inputClass} /></div>
       </section>
   </FormPanel>;
 }

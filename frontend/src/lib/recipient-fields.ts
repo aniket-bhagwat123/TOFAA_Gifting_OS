@@ -1,6 +1,6 @@
 /** The recipient fields an import file can hold, the many names people give those columns, and how a row becomes a recipient. */
 
-export type FieldKey = "name" | "mobileNumber" | "address" | "giftingOccasion" | "dateOfBirth" | "anniversaryDate" | "birthdayBudget" | "anniversaryBudget" | "city" | "pincode" | "group";
+export type FieldKey = "name" | "mobileNumber" | "address" | "giftingOccasion" | "occasionDate" | "dateOfBirth" | "anniversaryDate" | "birthdayBudget" | "anniversaryBudget" | "city" | "pincode" | "group";
 
 export interface FieldDef { key: FieldKey; label: string; required?: boolean; aliases: string[]; sample: [string, string]; /** Headers containing these words never match this field. */ never?: RegExp }
 
@@ -12,7 +12,9 @@ export const FIELDS: FieldDef[] = [
   { key: "address", label: "Address", sample: ["12 Marine Drive", "45 MG Road"],
     aliases: ["address", "address line 1", "address line1", "address1", "addr", "street", "street address", "full address", "delivery address", "residential address", "home address", "shipping address", "postal address", "mailing address", "current address", "permanent address"], never: /e-?mail|web|url|\bip\b/ },
   { key: "giftingOccasion", label: "Gifting Occasion", sample: ["Diwali", "Birthday"],
-    aliases: ["gifting occasion", "gift occasion", "occasion", "occasions", "occasion name", "occasion type", "gifting event", "event", "event name", "festival", "celebration", "gift for"] },
+    aliases: ["gifting occasion", "gift occasion", "occasion", "occasions", "occasion name", "occasion type", "gifting event", "event", "event name", "festival", "celebration", "gift for"], never: /date/ },
+  { key: "occasionDate", label: "Occasion Date", sample: ["2027-10-29", ""],
+    aliases: ["occasion date", "gifting date", "gift date", "event date", "festival date", "celebration date", "date of occasion"] },
   { key: "dateOfBirth", label: "Date of Birth", sample: ["1990-11-09", "1985-03-21"],
     aliases: ["date of birth", "dob", "d.o.b", "d o b", "birth date", "birthdate", "birthday", "birthday date", "born on", "date of birthday", "bday", "b day"], never: /budget|amount|gift|price|cost/ },
   { key: "anniversaryDate", label: "Date of Anniversary", sample: ["2015-02-14", ""],
@@ -117,7 +119,7 @@ export function parseAmount(value: unknown): number | null {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
 
-export interface BuiltRow { name: string; mobile: string; payload?: Record<string, unknown>; /** Groups this person goes into; a cell can hold several, separated by ; | or a comma. */ groups: string[]; errors: string[]; warnings: string[] }
+export interface BuiltRow { name: string; mobile: string; payload?: Record<string, unknown>; /** The row's gifting occasion; with a date it also goes on the Gift Calendar. */ occasion?: { name: string; date?: string }; /** Groups this person goes into; a cell can hold several, separated by ; | or a comma. */ groups: string[]; errors: string[]; warnings: string[] }
 
 /** Turns one row of the file into a recipient to create, with what is wrong (errors stop the row) or only worth noting (warnings). */
 export function buildRecipient(get: (key: FieldKey) => unknown, today = new Date()): BuiltRow {
@@ -157,14 +159,38 @@ export function buildRecipient(get: (key: FieldKey) => unknown, today = new Date
     const amount = parseAmount(raw);
     if (amount === null) warnings.push(`${label} ignored: not an amount.`); else payload[field] = amount;
   }
-  const occasion = text(get("giftingOccasion"));
-  if (occasion) payload.giftingOccasion = occasion.slice(0, 200);
+  const occasionName = text(get("giftingOccasion")).slice(0, 150);
+  const dateRaw = get("occasionDate");
+  const occasionDate = text(dateRaw) ? parseDate(dateRaw) : null;
+  if (occasionName) payload.giftingOccasion = occasionName;
+  if (text(dateRaw) && !occasionDate) warnings.push("Occasion date ignored: not a valid date.");
+  else if (occasionDate && !occasionName) warnings.push("Occasion date ignored: there is no gifting occasion.");
+  const occasion = occasionName ? { name: occasionName, date: occasionDate ?? undefined } : undefined;
   const groups: string[] = [];
   for (const part of text(get("group")).split(/[;|,\n]/)) {
     const g = part.trim().slice(0, 100);
     if (g && !groups.some((x) => x.toLowerCase() === g.toLowerCase())) groups.push(g);
   }
-  return { name, mobile: mobile ?? text(mobileRaw), payload: errors.length ? undefined : payload, groups, errors, warnings };
+  return { name, mobile: mobile ?? text(mobileRaw), payload: errors.length ? undefined : payload, occasion, groups, errors, warnings };
+}
+
+/** A person's occasions as one text ("Diwali, Birthday") with those in `names` added; null when all are already listed. */
+export function addToOccasions(current: unknown, names: string): string | null {
+  const split = (value: unknown) => text(value).split(",").map((part) => part.trim()).filter(Boolean);
+  const listed = split(current);
+  const had = listed.length;
+  for (const name of split(names)) if (!listed.some((part) => part.toLowerCase() === name.toLowerCase())) listed.push(name);
+  return listed.length > had ? listed.join(", ") : null;
+}
+
+/** Whether a saved person already has this occasion. With a date: the same name on that date (a birthday or anniversary
+ *  counts on its day of the year). Without one: the name alone, listed or on any date. */
+export function hasOccasion(person: { giftingOccasion?: string | null; dateOfBirth?: string | null; anniversaryDate?: string | null; events?: Array<{ name: string; date: string }> }, occasion: { name: string; date?: string }): boolean {
+  const wanted = occasion.name.trim().toLowerCase();
+  const dated = (person.events ?? []).filter((e) => e.name.trim().toLowerCase() === wanted);
+  const yearly = wanted === "birthday" ? person.dateOfBirth : wanted === "anniversary" ? person.anniversaryDate : null;
+  if (occasion.date) return dated.some((e) => e.date === occasion.date) || yearly?.slice(5, 10) === occasion.date.slice(5);
+  return !addToOccasions(person.giftingOccasion, occasion.name) || dated.length > 0 || !!yearly;
 }
 
 // ---------------------------------------------------------------------------------------------- export
@@ -175,7 +201,7 @@ export function recipientToCells(r: Record<string, unknown>): unknown[] {
   const a = (r.address ?? {}) as Record<string, unknown>;
   const line = [a.addressLine1, a.addressLine2].filter(Boolean).join(", ");
   const by: Record<FieldKey, unknown> = {
-    name: r.name ?? "", mobileNumber: r.mobileNumber ?? "", address: line, giftingOccasion: r.giftingOccasion ?? "",
+    name: r.name ?? "", mobileNumber: r.mobileNumber ?? "", address: line, giftingOccasion: r.giftingOccasion ?? "", occasionDate: "",
     dateOfBirth: r.dateOfBirth ?? "", anniversaryDate: r.anniversaryDate ?? "", birthdayBudget: r.birthdayBudget ?? "", anniversaryBudget: r.anniversaryBudget ?? "",
     city: r.city ?? a.city ?? "", pincode: a.postalCode ?? "",
     group: Array.isArray(r.groups) ? (r.groups as Array<{ name?: string }>).map((g) => g.name).filter(Boolean).join("; ") : "",

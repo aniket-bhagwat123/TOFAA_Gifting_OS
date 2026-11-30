@@ -1,21 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronsUpDown, ChevronUp, ChevronDown, Gift, MoreVertical, Pencil, Archive, ArchiveRestore, Trash2, Upload } from "lucide-react";
+import { Cake, CalendarDays, ChevronsUpDown, ChevronUp, ChevronDown, Gem, Gift, MoreVertical, Pencil, Archive, ArchiveRestore, Trash2, Upload, X } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { HoverScrollX } from "@/components/ui/hover-scroll-x";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Sheet } from "@/components/ui/sheet";
 import { iconButton, table } from "@/components/ui/table-styles";
 import { cn } from "@/lib/utils";
-import { type DirectoryRow, OccasionIcon, longDate, prettyMobile, relationshipMeta } from "./recipient-utils";
+import { type DirectoryRow, longDate, occasionsOf, prettyMobile, relationshipMeta, shortMonthDay } from "./recipient-utils";
 
 export type SortKey = "name" | "mobile" | "city" | "nextOccasion";
 export type SortState = { key: SortKey; descending: boolean };
 
 const COLUMNS: Array<{ label: string; sort?: SortKey }> = [
   { label: "Recipient", sort: "name" }, { label: "Relationship" }, { label: "Group" }, { label: "Mobile", sort: "mobile" }, { label: "City", sort: "city" },
-  { label: "Next occasion", sort: "nextOccasion" }, { label: "Status" },
+  { label: "Occasions", sort: "nextOccasion" }, { label: "Status" },
 ];
 const COLUMN_COUNT = COLUMNS.length + 2;
 
@@ -41,6 +42,48 @@ function RowMenu({ row, archived, onEdit, onGift, onArchive, onDelete }: { row: 
   </Popover>;
 }
 
+const SHOWN = 4;
+
+function occasionLook(name: string) {
+  const key = name.toLowerCase();
+  if (key.includes("birthday")) return { Icon: Cake, tone: "bg-emerald-50 text-emerald-700" };
+  if (key.includes("anniversary")) return { Icon: Gem, tone: "bg-amber-50 text-amber-700" };
+  return { Icon: CalendarDays, tone: "bg-brand-soft text-brand" };
+}
+
+/** The first few occasions; "View more" opens all of them, with their dates, in a dialog. */
+function OccasionsCell({ row }: { row: DirectoryRow }) {
+  const [open, setOpen] = useState(false);
+  const all = occasionsOf(row);
+  if (!all.length) return <span className="text-muted">—</span>;
+  const title = `occasions-${row.id}`;
+  return <>
+    <ul aria-label={`Occasions of ${row.name}`} className="flex max-w-[18rem] flex-wrap gap-1">
+      {all.slice(0, SHOWN).map((o, i) => <li key={i} title={longDate(o.date)} className="whitespace-nowrap rounded-md bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">{o.name}<span className="font-normal tabular-nums text-muted"> · {shortMonthDay(o.date)}</span></li>)}
+      {all.length > SHOWN && <li><button type="button" onClick={() => setOpen(true)} aria-label={`View all ${all.length} occasions of ${row.name}`} className="press whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold text-brand underline-offset-2 hover:underline">View more (+{all.length - SHOWN})</button></li>}
+    </ul>
+    <Sheet open={open} onClose={() => setOpen(false)} labelledBy={title} className="max-w-md">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id={title} className="text-lg font-semibold capitalize text-ink">{String(row.name ?? "Occasions")}</h2>
+          <p className="text-sm text-muted">{all.length} occasions</p>
+        </div>
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="press shrink-0 rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X size={20} /></button>
+      </div>
+      <ul className="mt-4 divide-y divide-line">
+        {all.map((o, i) => {
+          const { Icon, tone } = occasionLook(o.name);
+          return <li key={i} className="flex items-center gap-3 py-3">
+            <span aria-hidden className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", tone)}><Icon size={18} /></span>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{o.name}</span>
+            <span className="whitespace-nowrap text-sm tabular-nums text-muted">{longDate(o.date)}</span>
+          </li>;
+        })}
+      </ul>
+    </Sheet>
+  </>;
+}
+
 function StatusCell({ status }: { status?: string }) {
   const archived = status === "ARCHIVED";
   return <span className="inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium text-ink"><span aria-hidden className={cn("h-2 w-2 rounded-full", archived ? "bg-slate-400" : "bg-emerald-500")} />{archived ? "Archived" : "Active"}</span>;
@@ -64,7 +107,6 @@ export function RecipientsTable({ rows, loading, selected, onToggle, onTogglePag
           : rows.map((row) => {
             const id = String(row.id);
             const relationship = relationshipMeta(row.relationship)?.label;
-            const next = row.nextOccasion;
             const groups = row.groups ?? [];
             const td = table.td;
             return <tr key={id} className={cn(table.row, selected.has(id) && "bg-brand-soft/40 hover:bg-brand-soft/50")}>
@@ -84,9 +126,7 @@ export function RecipientsTable({ rows, loading, selected, onToggle, onTogglePag
                 : <span className="text-muted">—</span>}</td>
               <td className={cn(td, "whitespace-nowrap text-sm tabular-nums text-ink")}>{prettyMobile(row.mobileNumber)}</td>
               <td className={cn(td, "whitespace-nowrap text-sm text-ink")}>{row.city || row.address?.city || "—"}</td>
-              <td className={td}>{next
-                ? <div className="flex items-center gap-3"><OccasionIcon kind={next.kind} /><div><p className="whitespace-nowrap text-sm font-semibold text-ink">{next.label}</p><p className="whitespace-nowrap text-xs tabular-nums text-muted">{longDate(next.date)}</p></div></div>
-                : <div className="flex items-center gap-3"><span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center text-slate-300">—</span><div><p className="text-sm text-muted">—</p><p className="text-xs text-muted">No upcoming</p></div></div>}</td>
+              <td className={td}><OccasionsCell row={row} /></td>
               <td className={td}><StatusCell status={row.status} /></td>
               <td className={table.td}><div className="flex justify-end"><RowMenu row={row} archived={archivedView} onEdit={() => onOpen(row)} onGift={() => onGift(row)} onArchive={() => onArchive(row)} onDelete={() => onDelete(row)} /></div></td>
             </tr>;

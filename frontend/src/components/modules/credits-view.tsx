@@ -32,7 +32,7 @@ const num = (value: number) => value.toLocaleString("en-IN");
 const rupees = (minor: number, decimals = 0) => `₹${(minor / 100).toLocaleString("en-IN", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 const day = (value: string) => new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
-const inputClass = "min-h-[38px] w-full rounded-md border border-line bg-white px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/25";
+const inputClass = "min-h-[2.65rem] w-full rounded-xl border border-line bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand/15";
 
 const sourceLabel: Record<string, string> = { gift_request: "Gift request", contract_gift: "Contract gift", credit_request: "Credit request", adjustment: "Adjustment", gift: "Gift" };
 const usageLabel: Record<string, string> = { gift_request: "Gift requests", contract_gift: "Contract gifts", adjustment: "Adjustments", gift: "Gifts" };
@@ -176,7 +176,7 @@ export function CreditsView() {
           </label>
           <div className="flex flex-wrap gap-2">{QUICK_AMOUNTS.map((amount) => <button key={amount} type="button" onClick={() => { setCredits(String(amount)); setFormError(null); }} className={`min-h-9 rounded-lg border px-3.5 text-sm font-medium ${requestedCredits === amount ? "border-brand bg-brand-soft text-brand" : "border-line text-ink hover:bg-slate-50"}`}>{num(amount)}</button>)}</div>
           <label className="block space-y-1.5 text-sm font-medium text-ink">Note <span className="font-normal text-muted">(optional)</span>
-            <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={1000} placeholder="PO number or anything finance should know" className={`${inputClass} py-2.5`} />
+            <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={1000} placeholder="Enter note" className={`${inputClass} py-2.5`} />
           </label>
           <div className="space-y-1.5 rounded-xl border border-line/70 bg-slate-50 px-4 py-3">
             <p className="flex justify-between text-sm text-muted"><span>Price per credit</span><span>{pricing ? rupees(pricing.unitPriceMinor, 2) : "—"}</span></p>

@@ -13,8 +13,8 @@ import {
 } from "./wizard-types";
 import { longDate } from "../recipient-utils";
 
-const select = "min-h-[38px] w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/25";
-const area = "min-h-20 w-full rounded-md border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/25";
+const select = "min-h-[2.65rem] w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15";
+const area = "min-h-20 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15";
 
 // ------------------------------------------------------------------------------------------ step 3
 const blankOccasion = (): OccasionItem => ({ key: newKey(), type: "Birthday", name: "", date: "", repeatAnnually: true, notes: "", participants: [] });
@@ -98,7 +98,7 @@ function TagInput({ label, values, placeholder, onChange }: { label: string; val
     <label className="block text-sm font-medium text-ink">{label}</label>
     <div className="flex gap-2">
       <input value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === ",") { event.preventDefault(); add(); } }} onBlur={add} placeholder={placeholder} aria-label={label}
-        className="min-h-[38px] w-full rounded-md border border-line bg-white px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/25" />
+        className="min-h-[2.65rem] w-full rounded-xl border border-line bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand/15" />
     </div>
     {values.length > 0 && <div className="flex flex-wrap gap-1.5 pt-1">{values.map((value) => <span key={value} className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-0.5 pl-3 pr-1 text-sm text-ink">{value}<button type="button" aria-label={`Remove ${value}`} onClick={() => onChange(values.filter((v) => v !== value))} className="flex h-5 w-5 items-center justify-center rounded-full text-muted hover:bg-black/5">×</button></span>)}</div>}
   </div>;

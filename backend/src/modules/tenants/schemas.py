@@ -60,6 +60,7 @@ class TenantCreate(BaseModel):
     gstin: str | None = Field(default=None, min_length=15, max_length=15, pattern=r"^[A-Za-z0-9]{15}$")
     email_domain: str | None = Field(default=None, max_length=253)
     users: list[TenantUserCreate] = Field(default_factory=list, description="Users to create under this tenant.")
+    brand_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
 
     @field_validator("tenant_type")
     @classmethod
@@ -84,10 +85,11 @@ class TenantUpdate(BaseModel):
         default_factory=list,
         description="IDs of existing users to deactivate.",
     )
+    brand_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
 
     @model_validator(mode="after")
     def require_a_change(self) -> "TenantUpdate":
-        scalar_fields = {"name", "legal_name", "gstin", "email_domain"}
+        scalar_fields = {"name", "legal_name", "gstin", "email_domain", "brand_color"}
         has_scalar = bool(self.model_fields_set & scalar_fields)
         has_user_changes = bool(self.users) or bool(self.deactivate_user_ids)
         if not has_scalar and not has_user_changes:
@@ -107,6 +109,7 @@ class TenantRead(BaseModel):
     gstin: str | None = None
     email_domain: str | None = None
     logo_url: str | None = None
+    brand_color: str | None = None
     status: TenantStatus
     created_at: str
     updated_at: str

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LogOut, Menu, Eye, ChevronDown, User } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { ButtonSpinner } from "@/components/ui/spinner";
 import Link from "next/link";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logoutUser } from "@/features/auth/auth.slice";
@@ -68,10 +69,10 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
     : user?.platformRole === "CLIENT" ? "Client"
     : null;
   // Translucent chrome: content scrolls beneath it, separated by a hairline only.
-  return <header className="material material-edge relative sticky top-0 z-20 flex h-[58px] items-center justify-between px-4 sm:px-5 lg:px-6">
+  return <header className="material material-edge relative sticky top-0 z-20 flex h-14 items-center justify-between px-4 md:px-6">
     <div className="flex items-center gap-2">
       <button onClick={onMenu} className="press flex h-9 w-9 items-center justify-center rounded-lg text-slate-700 hover:bg-black/5 lg:hidden" aria-label="Open menu"><Menu size={22} /></button>
-      <h1 className="truncate text-xl font-semibold text-ink">{moduleTitle}</h1>
+      <h1 className="truncate text-base font-semibold tracking-tight text-slate-900">{moduleTitle}</h1>
     </div>
     <div className="flex items-center gap-1.5 sm:gap-3">
       {user?.platformRole !== "CLIENT" && tenants.length > 0 && segment !== "clients" && (() => {
@@ -120,13 +121,13 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       </div>
     </div>
     {confirmOpen && createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget && !signingOut) setConfirmOpen(false); }}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="logout-title" aria-describedby="logout-desc" className="w-full max-w-sm animate-rise-in rounded-2xl bg-white px-6 pb-6 pt-7 text-center shadow-xl">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="logout-title" aria-describedby="logout-desc" className="w-full max-w-sm animate-rise-in rounded-3xl bg-white px-6 pb-6 pt-7 text-center shadow-xl">
         <span aria-hidden className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-50 text-rose-600"><LogOut size={26} /></span>
         <h2 id="logout-title" className="mt-4 text-lg font-semibold text-ink">Logout</h2>
         <p id="logout-desc" className="mt-1.5 text-sm text-muted">Are you sure you want to logout?</p>
         <div className="mt-6 grid grid-cols-2 gap-3">
-          <button type="button" autoFocus disabled={signingOut} onClick={() => setConfirmOpen(false)} className="press min-h-10 rounded-lg border border-line bg-white px-5 text-sm font-medium text-ink hover:bg-slate-50 disabled:opacity-60">No</button>
-          <button type="button" disabled={signingOut} onClick={handleLogout} className="press min-h-10 rounded-lg bg-rose-600 px-5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">{signingOut ? "Logging out…" : "Yes, Logout"}</button>
+          <button type="button" autoFocus disabled={signingOut} onClick={() => setConfirmOpen(false)} className="press min-h-10 rounded-xl border border-line bg-white px-5 text-sm font-medium text-ink hover:bg-slate-50 disabled:opacity-60">No</button>
+          <button type="button" disabled={signingOut} onClick={handleLogout} className="press min-h-10 rounded-xl bg-rose-600 px-5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">{signingOut ? <span className="inline-flex items-center justify-center gap-2"><ButtonSpinner />Logging out…</span> : "Yes, Logout"}</button>
         </div>
       </div>
     </div>, document.body)}

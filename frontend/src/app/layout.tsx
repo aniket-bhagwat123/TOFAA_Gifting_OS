@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { PwaRegister } from "@/components/pwa-register";
+import { PAINT_BEFORE_FIRST_FRAME } from "@/lib/brand-cache";
 
 export const metadata: Metadata = {
   title: "TOFAA Gifting OS",
@@ -14,8 +14,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#0B6B57" };
 
-const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-inter", display: "swap" });
-
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en" className={inter.variable}><body><Providers>{children}</Providers><PwaRegister /></body></html>;
+  // suppressHydrationWarning: the script below may colour <html> before React takes over.
+  return <html lang="en" suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: PAINT_BEFORE_FIRST_FRAME }} /></head><body><Providers>{children}</Providers><PwaRegister /></body></html>;
 }

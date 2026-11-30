@@ -19,6 +19,8 @@ from src.modules.tenants.schemas import TenantCreate, TenantList, TenantRead, Te
 
 logger = logging.getLogger(__name__)
 
+COLOR_NOT_READY = "The brand colour could not be saved, so nothing was changed. An admin needs to apply the database migration 20261204100000_tenant_brand_color.sql, then try again."
+
 
 class TenantService:
     """Create and manage tenants while checking caller scope explicitly."""
@@ -33,10 +35,21 @@ class TenantService:
         )
         if values.get("email_domain"):
             values["email_domain"] = self._normalize_domain(values["email_domain"])
+        color = values.pop("brand_color", None)
+        if color:
+            values["brand_color"] = color.upper()
         # Ready to use straight away: a tenant that stays PENDING_SETUP cannot log anyone in.
         values["status"] = TenantStatus.ACTIVE.value
         try:
-            result = self.database.table("tenants").insert(values).execute()
+            try:
+                result = self.database.table("tenants").insert(values).execute()
+            except Exception as exc:
+                if "brand_color" not in values or "brand_color" not in str(exc):
+                    raise
+                # Before migration 20261204100000_tenant_brand_color.sql the client is still created, without a colour.
+                logger.warning("tenants.brand_color is missing: apply migration 20261204100000_tenant_brand_color.sql")
+                values.pop("brand_color")
+                result = self.database.table("tenants").insert(values).execute()
         except Exception as exc:
             logger.exception("Tenant creation failed")
             raise HTTPException(status_code=409, detail="Tenant could not be created.") from exc
@@ -104,15 +117,22 @@ class TenantService:
         values = payload.model_dump(mode="json", exclude_unset=True, exclude={"users", "deactivate_user_ids"})
         if "email_domain" in values and values["email_domain"]:
             values["email_domain"] = self._normalize_domain(values["email_domain"])
+        if values.get("brand_color"):
+            values["brand_color"] = values["brand_color"].upper()
         audit.note(actor, tenant_id)
-        result = (
+        query = (
             self.database.table("tenants")
             .update(values)
             .eq("id", tenant_id)
             .neq("status", TenantStatus.DEACTIVATED.value)
             .neq("tenant_type", TenantType.INTERNAL.value)
-            .execute()
         )
+        try:
+            result = query.execute()
+        except Exception as exc:
+            if "brand_color" in values and "brand_color" in str(exc):
+                raise HTTPException(status_code=503, detail=COLOR_NOT_READY) from exc
+            raise
         if not result.data:
             raise HTTPException(status_code=404, detail="Tenant not found.")
         return TenantRead.model_validate(result.data[0])
@@ -154,6 +174,16 @@ class TenantService:
         if not result.data:
             raise HTTPException(status_code=404, detail="Tenant not found.")
         return TenantRead.model_validate(result.data[0])
+
+    def own_branding(self, actor: UserProfileResponse) -> dict | None:
+        """The logo and colour of the signed-in client's own company. None for TOFAA staff, who keep the app's look."""
+        if actor.role != Role.CLIENT or not actor.tenant_id:
+            return None
+        # select("*") also works before the colour column exists.
+        rows = self.database.table("tenants").select("*").eq("id", actor.tenant_id).limit(1).execute().data
+        if not rows:
+            return None
+        return {"name": rows[0]["name"], "logoUrl": rows[0].get("logo_url"), "brandColor": rows[0].get("brand_color")}
 
     def visible_tenant_ids(self, actor: UserProfileResponse) -> list[str] | None:
         """Client tenants the actor may work on; ``None`` means all of them."""

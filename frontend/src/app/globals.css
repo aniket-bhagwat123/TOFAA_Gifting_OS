@@ -3,28 +3,32 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: light; }
+:root {
+  color-scheme: light;
+  /* The app's own colour (#0B6B57). lib/use-client-branding.ts overrides these for a client's team. */
+  --brand: 11 107 87; --brand-dark: 8 87 70; --brand-soft: 230 242 239;
+}
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; font-size: 100%; }
+/* Desktop scale, as in TOFAA CRM: text, spacing and controls are in rem, so the app draws at 95% on larger screens. */
+@media (min-width: 768px) { html { font-size: 95%; } }
 html, body { min-height: 100%; }
 body {
-  margin: 0; background: #F5F5F7; color: #1B1F2A;
-  font-family: var(--font-inter), Inter, "Segoe UI", Arial, sans-serif; font-size: 13px;
-  line-height: 1.5; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  margin: 0; background: #F8FAFC; color: #0F172A;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 0.90625rem;
+  line-height: 1.5; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-optical-sizing: auto;
 }
 /* Optical tracking: large text tightens, small text stays near 0 */
 h1, h2 { font-optical-sizing: auto; }
 h1 { letter-spacing: -0.022em; line-height: 1.1; }
 h2 { letter-spacing: -0.015em; line-height: 1.2; }
-button, input, textarea, select { font: inherit; }
-/* 13px inputs (DESIGN.md §6); 16px on phones only so iOS does not zoom on focus */
-input, textarea, select { font-size: 13px; }
+/* Controls take their size from their own classes (16px on phones only, so iOS does not zoom on focus). */
 @media (max-width: 639px) { input, textarea, select { font-size: 16px; } }
 button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
-::selection { background: #CFE6E0; color: #08362C; }
+::selection { background: rgb(var(--brand) / 0.2); }
 
 /* Visible, consistent keyboard focus */
-:focus-visible { outline: 3px solid rgba(11, 107, 87, 0.45); outline-offset: 2px; border-radius: 10px; }
+:focus-visible { outline: 3px solid rgb(var(--brand) / 0.45); outline-offset: 2px; border-radius: 10px; }
 
 /* Instant press feedback (on pointer-down, not release) */
 .press { transition: transform 120ms cubic-bezier(0.32, 0.72, 0, 1), background-color 160ms, box-shadow 160ms; }
@@ -71,8 +75,14 @@ button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
 
 /* Add Recipient wizard: the larger, softer fields of the approved design. Scoped, so no other form changes. */
 .wizard-surface :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea) {
-  border-radius: 0.75rem; border-color: #E3E5EB; font-size: 0.9375rem; box-shadow: 0 1px 2px rgba(20, 24, 40, 0.04);
+  border-radius: 0.875rem; border-color: #CBD5E1; font-size: 0.90625rem; box-shadow: 0 1px 2px rgba(20, 24, 40, 0.04);
 }
-.wizard-surface :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select) { min-height: 3rem; }
+.wizard-surface :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select) { min-height: 2.65rem; }
 .wizard-surface textarea { padding: 0.75rem 1rem; }
-.wizard-surface label { font-weight: 600; color: #161B26; }
+.wizard-surface label { font-weight: 500; color: #334155; }
+
+/* Sign-in art (as in TOFAA CRM): the tiles drift slowly. Reduced motion keeps them still. */
+.animate-float { animation: float 7s ease-in-out infinite; }
+.animate-float-slow { animation: float 11s ease-in-out infinite reverse; }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .animate-float, .animate-float-slow { animation: none !important; } }

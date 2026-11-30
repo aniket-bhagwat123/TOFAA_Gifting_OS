@@ -4,7 +4,20 @@ export type NextOccasion = { kind: "BIRTHDAY" | "ANNIVERSARY"; label: string; da
 export type DirectoryRow = Record<string, unknown> & {
   id?: string; name?: string; mobileNumber?: string; designation?: string | null; relationship?: string | null; status?: string;
   avatarUrl?: string | null; city?: string | null; email?: string | null; completeness?: { percent: number; needsAttention: boolean } | null; isPrimary?: boolean; groups?: Array<{ id: string; name: string }>; address?: { addressLine1?: string; city?: string; postalCode?: string }; nextOccasion?: NextOccasion | null;
+  dateOfBirth?: string | null; anniversaryDate?: string | null; events?: Array<{ name: string; date: string }>;
 };
+
+/** A person's dated occasions: birthday, anniversary and their events (own or joined). One listed without a date is left
+ *  out of the table, as it is hard to read there. */
+export function occasionsOf(row: DirectoryRow): Array<{ name: string; date: string }> {
+  const all = [
+    ...(row.dateOfBirth ? [{ name: "Birthday", date: row.dateOfBirth }] : []),
+    ...(row.anniversaryDate ? [{ name: "Anniversary", date: row.anniversaryDate }] : []),
+    ...(row.events ?? []),
+  ];
+  // The same occasion on the same day of the year (a birthday also saved as an event, say) is listed once.
+  return Array.from(new Map(all.map((o) => [`${o.name.trim().toLowerCase()}|${o.date.slice(5, 10)}`, o])).values());
+}
 export type Summary = { total: number; active: number; archived: number; cities: string[]; relationships: string[] };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

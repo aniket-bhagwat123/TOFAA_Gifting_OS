@@ -10,13 +10,14 @@ import { loadAllModuleRecords, rowsOf } from "@/features/modules/module-utils";
 import { getModuleRecords, mutateModule } from "@/features/modules/module.service";
 import { getApiErrorMessage } from "@/services/api-client";
 import { ACCEPT, type FileFormat, type Table, readTable, writeTable } from "@/lib/data-io";
-import { FIELDS, FIELD_HEADERS, type BuiltRow, type FieldKey, autoMap, buildRecipient, templateRows } from "@/lib/recipient-fields";
+import { FIELDS, FIELD_HEADERS, type BuiltRow, type FieldKey, addToOccasions, autoMap, buildRecipient, hasOccasion, templateRows } from "@/lib/recipient-fields";
 
 /** Saves the import template in any format. */
 export const downloadRecipientTemplate = (format: FileFormat) => writeTable(FIELD_HEADERS, templateRows(), format, "recipients-template");
 
-interface Prepared extends BuiltRow { line: number; duplicate?: boolean }
-const select = "min-h-9 w-full rounded-md border border-line bg-white px-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/25";
+interface Prepared extends BuiltRow { line: number; /** The same person as an earlier row, with another occasion. */ again?: boolean }
+type Person = Parameters<typeof hasOccasion>[0] & { id: string; name?: string; mobileNumber?: string; version?: number };
+const select = "min-h-9 w-full rounded-xl border border-line bg-white px-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15";
 const POOL = 3;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const statusOf = (error: unknown) => (error as { response?: { status?: number } })?.response?.status;
@@ -38,6 +39,19 @@ async function createWithRetry(payload: Record<string, unknown>, headers: Record
       await sleep(1000 * (attempt + 1));
     }
   }
+}
+
+async function findByMobile(endpoint: string, mobile: string): Promise<Person | undefined> {
+  const found = await getModuleRecords(endpoint, { search: mobile, limit: 5, page: 1 });
+  return (rowsOf(found) as unknown as Person[]).find((r) => r.mobileNumber === mobile);
+}
+
+/** Saves an occasion on a person: on their occasion list, and with a date on the Gift Calendar. */
+async function addOccasion(person: Person, occasion: NonNullable<BuiltRow["occasion"]>, headers: Record<string, string>, endpoint: string): Promise<void> {
+  const list = addToOccasions(person.giftingOccasion, occasion.name);
+  if (list && list.length > 200) throw new Error("This person's occasion list is full (200 characters).");
+  if (occasion.date) await mutateModule("post", `${endpoint}/${person.id}/events`, { eventName: occasion.name, eventDate: occasion.date }, undefined, headers);
+  if (list) await mutateModule("patch", `${endpoint}/${person.id}`, { giftingOccasion: list, version: person.version }, undefined, headers);
 }
 
 /** Import recipients from any common file (Excel, CSV, TSV, JSON, ODS ...). Columns are matched by their names and can be changed before importing. */
@@ -69,13 +83,19 @@ export function ImportRecipientsSheet({ open, endpoint, groupsEndpoint, onClose,
   const prepared = useMemo<Prepared[]>(() => {
     if (!table || !mapping) return [];
     const seen = new Set<string>();
+    const occasions = new Set<string>(); // mobile + occasion + date already in the file
     return table.rows.map((row, index) => {
       const built = buildRecipient((key) => (mapping[key] ? row[mapping[key]!] : ""));
       const line = index + 2;
-      // The same mobile number twice in one file would be refused by the second save.
+      // A repeated mobile number is the same person: allowed when the row brings another occasion.
       if (built.mobile && !built.errors.length) {
-        if (seen.has(built.mobile)) return { ...built, line, payload: undefined, errors: ["This mobile number is already in the file."], duplicate: true };
+        const key = built.occasion ? `${built.mobile}|${built.occasion.name.toLowerCase()}|${built.occasion.date ?? ""}` : "";
+        const again = seen.has(built.mobile);
+        if (again && key && occasions.has(key)) return { ...built, line, payload: undefined, errors: [`The occasion "${built.occasion!.name}" is already in an earlier row for this mobile number.`] };
+        if (again && !key) return { ...built, line, payload: undefined, errors: ["This mobile number is already in the file."] };
         seen.add(built.mobile);
+        if (key) occasions.add(key);
+        return { ...built, line, again };
       }
       return { ...built, line };
     });
@@ -101,20 +121,50 @@ export function ImportRecipientsSheet({ open, endpoint, groupsEndpoint, onClose,
     const headers = { "X-Change-Source": "EXCEL_IMPORT", ...(batchId ? { "X-Import-Batch": batchId } : {}) };
     const madeGroupIds: string[] = [];
     const members = new Map<string, { name: string; ids: string[] }>(); // group -> the people just added to it
-    let done = 0, finished = 0, next = 0;
+    let done = 0, finished = 0, next = 0, occasionsAdded = 0;
+    const first = valid.filter((row) => !row.again);
+    const join = (row: Prepared, id: string) => { for (const g of row.groups) { const key = g.toLowerCase(); const entry = members.get(key) ?? { name: g, ids: [] }; entry.ids.push(id); members.set(key, entry); } };
+    const toExisting = async (row: Prepared, person: Person) => {
+      const occasion = row.occasion!;
+      if (hasOccasion(person, occasion)) throw new Error(`The occasion "${occasion.name}"${occasion.date ? ` on ${occasion.date.split("-").reverse().join("/")}` : ""} already exists for ${person.name ?? row.name}.`);
+      await addOccasion(person, occasion, headers, endpoint);
+      occasionsAdded++;
+      join(row, person.id);
+    };
     setPhase("people"); setProgress(0);
     const worker = async () => {
-      while (next < valid.length) {
-        const row = valid[next++];
+      while (next < first.length) {
+        const row = first[next++];
         try {
-          const created = await createWithRetry(row.payload!, headers, endpoint);
+          let created: { id?: string };
+          try { created = await createWithRetry(row.payload!, headers, endpoint); }
+          catch (error) {
+            // Refused as a duplicate: with the same mobile number it is that person, who gets the new occasion.
+            const person = row.occasion && statusOf(error) === 409 ? await findByMobile(endpoint, row.mobile) : undefined;
+            if (!person) throw error;
+            await toExisting(row, person);
+            continue;
+          }
           done++;
-          if (created?.id) for (const g of row.groups) { const key = g.toLowerCase(); const entry = members.get(key) ?? { name: g, ids: [] }; entry.ids.push(created.id); members.set(key, entry); }
+          if (created?.id) {
+            join(row, created.id);
+            // A date that is their birthday or anniversary is already saved on the person.
+            if (row.occasion?.date && !hasOccasion(row.payload as Person, row.occasion)) await addOccasion({ id: created.id, giftingOccasion: row.occasion.name }, row.occasion, headers, endpoint);
+          }
         } catch (error) { failed.push({ line: row.line, name: row.name, reason: getApiErrorMessage(error) }); }
-        setProgress(++finished);
+        finally { setProgress(++finished); }
       }
     };
-    await Promise.all(Array.from({ length: Math.min(POOL, valid.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(POOL, first.length) }, worker));
+    // Further rows for the same person, one at a time so each sees the one before.
+    for (const row of valid.filter((r) => r.again)) {
+      try {
+        const person = await findByMobile(endpoint, row.mobile);
+        if (!person) throw new Error("This person's first row was not saved.");
+        await toExisting(row, person);
+      } catch (error) { failed.push({ line: row.line, name: row.name, reason: getApiErrorMessage(error) }); }
+      setProgress(++finished);
+    }
 
     // Groups are created from the file itself: an existing group (same name) gets the new people, otherwise a new group is made.
     let made = 0, filled = 0;
@@ -135,7 +185,7 @@ export function ImportRecipientsSheet({ open, endpoint, groupsEndpoint, onClose,
     }
     if (batchId) { try { await mutateModule("patch", `${batchesEndpoint}/${batchId}`, { createdCount: done, failedCount: failed.length + invalid.length, groupsCreated: madeGroupIds, groupsUpdated: filled }); } catch { /* the people are saved; only the history line is missing */ } }
     setProgress(null);
-    if (done) { toast.success(`${done} recipient${done === 1 ? "" : "s"} added.${made || filled ? ` ${made ? `${made} group${made === 1 ? "" : "s"} created` : ""}${made && filled ? ", " : ""}${filled ? `${filled} group${filled === 1 ? "" : "s"} updated` : ""}.` : ""}`); onDone(); }
+    if (done || occasionsAdded) { toast.success(`${done} recipient${done === 1 ? "" : "s"} added.${occasionsAdded ? ` ${occasionsAdded} occasion${occasionsAdded === 1 ? "" : "s"} added to existing people.` : ""}${made || filled ? ` ${made ? `${made} group${made === 1 ? "" : "s"} created` : ""}${made && filled ? ", " : ""}${filled ? `${filled} group${filled === 1 ? "" : "s"} updated` : ""}.` : ""}`); onDone(); }
     if (groupProblems.length) toast.error(`Some groups could not be saved. ${groupProblems[0]}`);
     if (failed.length) { setFailures(failed.sort((a, b) => a.line - b.line)); toast.error(`${failed.length} could not be added.`); }
     else if (!groupProblems.length) { reset(); onClose(); }
@@ -154,7 +204,7 @@ export function ImportRecipientsSheet({ open, endpoint, groupsEndpoint, onClose,
     <label className="mt-5 flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed border-line px-6 py-7 text-center transition hover:border-brand/50 hover:bg-brand/5">
       <FileUp size={26} className="text-brand" />
       <span className="text-base font-medium text-ink">{fileName || "Choose a file"}</span>
-      <span className="text-sm text-muted">{fileName ? "Choose a different file" : "Name and mobile number are required. Everything else is optional, and a Group column creates the groups for you."}</span>
+      <span className="text-sm text-muted">{fileName ? "Choose a different file" : "Name and mobile number are required. Everything else is optional. A Group column creates the groups, and a new Gifting Occasion for someone already saved is added to them."}</span>
       <input ref={input} type="file" accept={ACCEPT} className="sr-only" onChange={(event) => void choose(event.target.files?.[0])} />
     </label>
 
@@ -194,7 +244,7 @@ export function ImportRecipientsSheet({ open, endpoint, groupsEndpoint, onClose,
     <div className="mt-6 flex flex-col-reverse gap-3 border-t border-line/70 pt-5 sm:flex-row sm:items-center sm:justify-end">
       {(invalid.length > 0 || failures.length > 0) && <Button variant="ghost" disabled={busy} onClick={downloadProblems} className="sm:mr-auto">Download problems</Button>}
       <Button variant="secondary" disabled={busy} onClick={close}>{failures.length ? "Close" : "Cancel"}</Button>
-      <Button disabled={busy || !valid.length || missingRequired.length > 0 || failures.length > 0} onClick={() => void run()}>{busy ? "Importing…" : valid.length ? `Import ${valid.length} recipient${valid.length === 1 ? "" : "s"}` : "Import"}</Button>
+      <Button disabled={busy || !valid.length || missingRequired.length > 0 || failures.length > 0} onClick={() => void run()}>{busy ? "Importing…" : valid.length ? `Import ${valid.length} row${valid.length === 1 ? "" : "s"}` : "Import"}</Button>
     </div>
   </Sheet>;
 }

@@ -4,26 +4,25 @@ const config: Config = {
   content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   theme: {
     extend: {
-      // DESIGN.md §3: 11 badge/th, 12 label, 13 body, 14 card heading, 16 section, 20 page title.
-      fontSize: {
-        xs: ["12px", { lineHeight: "16px" }], sm: ["13px", { lineHeight: "18px" }], base: ["14px", { lineHeight: "20px" }],
-        lg: ["16px", { lineHeight: "22px" }], xl: ["20px", { lineHeight: "28px" }], "2xl": ["24px", { lineHeight: "30px" }], "3xl": ["28px", { lineHeight: "34px" }]
-      },
-      // DESIGN.md §6/§10/§13: controls 6-7px, cards 8px, modals/drawers 10px.
-      borderRadius: { sm: "4px", md: "6px", lg: "8px", xl: "10px", "2xl": "10px", "3xl": "10px" },
+      // The same type scale, corners and shadows as TOFAA CRM. Sizes are in rem, so they follow the desktop scale in
+      // globals.css. The two small sizes are nudged up to stay readable there.
+      fontSize: { xs: ["0.8125rem", { lineHeight: "1.125rem" }], sm: ["0.90625rem", { lineHeight: "1.3125rem" }] },
+      borderRadius: { xl: "0.875rem", "2xl": "1.25rem", "3xl": "1.75rem" },
       fontFamily: {
-        sans: ["var(--font-inter)", "Inter", "Segoe UI", "Arial", "sans-serif"]
+        sans: ["system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"]
       },
       colors: {
-        ink: "#161B26",
-        muted: "#5E6678",
-        brand: { DEFAULT: "#0B6B57", dark: "#085746", soft: "#E6F2EF" },
-        canvas: "#F5F7F9",
-        line: "#E3E5EB"
+        ink: "#0F172A",
+        muted: "#64748B",
+        // CSS variables (defaults in globals.css), so a client's team can see their own company's colour.
+        brand: { DEFAULT: "rgb(var(--brand) / <alpha-value>)", dark: "rgb(var(--brand-dark) / <alpha-value>)", soft: "rgb(var(--brand-soft) / <alpha-value>)" },
+        canvas: "#F8FAFC",
+        line: "#E2E8F0"
       },
       boxShadow: {
-        soft: "0 1px 2px rgba(20,24,40,0.04), 0 8px 24px rgba(20,24,40,0.05)",
-        float: "0 24px 64px rgba(20,24,40,0.22)"
+        soft: "0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px rgb(15 23 42 / 0.05)",
+        float: "0 8px 30px rgb(15 23 42 / 0.12)",
+        sheet: "0 -8px 40px rgb(15 23 42 / 0.18)"
       },
       transitionTimingFunction: {
         // Apple's sheet/drawer curve: fast start, long gentle settle

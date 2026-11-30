@@ -15,7 +15,7 @@ export function ActionRequiredCard({ items, total, loading }: { items: ActionIte
       : !items.length ? <p className="px-4 py-8 text-center text-xs text-muted">You&apos;re all caught up. Nothing needs your attention.</p>
       : <ul className="divide-y divide-line/70">{items.slice(0, 2).map((item) => {
         const proposal = item.kind === "PROPOSAL_REVIEW";
-        return <li key={item.key}><Link href={hrefFor(item)} className="flex items-center gap-3 px-4 py-1.5 hover:bg-[#F5F8F7]">
+        return <li key={item.key}><Link href={hrefFor(item)} className="flex items-center gap-3 px-4 py-1.5 hover:bg-brand-soft/50">
           <span aria-hidden className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${proposal ? "bg-orange-50 text-orange-500" : "bg-sky-50 text-sky-600"}`}>{proposal ? <FileText size={18} /> : <Info size={18} />}</span>
           <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink">{item.title}</p><p className="truncate text-xs text-muted">{item.description}</p></div>
           <ChevronRight size={16} className="shrink-0 text-muted" />

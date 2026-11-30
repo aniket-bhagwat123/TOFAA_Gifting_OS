@@ -16,6 +16,7 @@ from src.modules.auth.schemas import (
     UserProfileResponse,
 )
 from src.modules.auth.service import auth_service
+from src.modules.tenants.service import tenant_service
 
 router = APIRouter(
     prefix="/auth",
@@ -95,6 +96,16 @@ def reset_password(
 )
 def get_me(current_user: CurrentUserDep) -> UserProfileResponse:
     return current_user
+
+
+@router.get(
+    "/branding",
+    response_model=ApiResponse[dict | None],
+    summary="My company's branding",
+    description="The logo and brand colour of the signed-in client's own company. Empty for TOFAA staff.",
+)
+def my_branding(current_user: CurrentUserDep) -> ApiResponse[dict | None]:
+    return ApiResponse(data=tenant_service.own_branding(current_user), message="OK")
 
 
 @router.patch(

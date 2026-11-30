@@ -22,7 +22,7 @@ export function ImportantPeopleCard({ title, icon, tone = "green", people, loadi
     {loading ? <div className="space-y-3 p-4">{[0, 1].map((i) => <div key={i} className="h-10 animate-pulse rounded-lg bg-slate-100" />)}</div>
       : !people.length ? <p className="px-4 py-8 text-center text-xs text-muted">{empty}</p>
       : <ul className="divide-y divide-line/70">{people.slice(0, 2).map((person) => <li key={`${person.recipientId}-${person.kind}`}>
-        <Link href={`/recipients?open=${person.recipientId}`} className="flex items-center gap-3 px-4 py-1.5 hover:bg-[#F5F8F7]">
+        <Link href={`/recipients?open=${person.recipientId}`} className="flex items-center gap-3 px-4 py-1.5 hover:bg-brand-soft/50">
           <Avatar name={person.name} src={person.avatarUrl ?? undefined} className="h-9 w-9 text-sm" />
           <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold capitalize text-ink">{person.name}</p><p className="truncate text-xs text-muted">{person.label} · {dayLabel(person.date)}</p></div>
           <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-medium tabular-nums text-amber-900">{daysChip(person.daysAway)}</span>

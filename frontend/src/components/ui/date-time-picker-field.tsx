@@ -24,7 +24,7 @@ export function DateTimePickerField({ id, label, date, time, onDate, onTime, min
     <label htmlFor={id} className="block text-sm font-medium text-ink">{label}{required ? <span className="text-rose-600"> *</span> : null}</label>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button id={id} type="button" className={cn("flex min-h-10 w-full items-center gap-3 rounded-md border border-line bg-white px-3 py-2 text-left text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/25 data-[state=open]:border-brand", selected ? "text-ink" : "text-slate-400")}>
+        <button id={id} type="button" className={cn("flex min-h-10 w-full items-center gap-3 rounded-xl border border-line bg-white px-3 py-2 text-left text-sm outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/15 data-[state=open]:border-brand", selected ? "text-ink" : "text-slate-400")}>
           <CalendarDays size={18} className="shrink-0 text-muted" aria-hidden />
           <span className="truncate">{selected ? `${shown.format(selected)}${time ? `, ${formatTime(time)}` : ""}` : placeholder}</span>
         </button>

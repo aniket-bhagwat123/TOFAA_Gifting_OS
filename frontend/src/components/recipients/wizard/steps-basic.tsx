@@ -14,7 +14,7 @@ import { type DetailsData, type Errors, LINK_TYPES, type LinkType, type Recipien
 import { RELATIONSHIPS } from "../recipient-utils";
 import type { RecipientGroup } from "../group-sheet";
 
-const select = "min-h-[38px] w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/25";
+const select = "min-h-[2.65rem] w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15";
 
 /** The photo is kept in the browser until the recipient is saved, then uploaded. Horizontal layout: avatar on left, controls on right. */
 function PhotoPicker({ name, src, onPick }: { name: string; src: string | null; onPick: (file: File | null) => void }) {
@@ -22,7 +22,6 @@ function PhotoPicker({ name, src, onPick }: { name: string; src: string | null; 
   const choose = (file?: File) => {
     if (!file) return;
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { toast.error("Choose a PNG, JPG or WebP image."); return; }
-    if (file.size > 2 * 1024 * 1024) { toast.error("That image is over 2 MB. Choose a smaller one."); return; }
     onPick(file);
   };
   return <div className="flex items-center gap-4">
@@ -33,7 +32,7 @@ function PhotoPicker({ name, src, onPick }: { name: string; src: string | null; 
         <Button type="button" size="sm" variant="secondary" onClick={() => input.current?.click()}><ImagePlus size={15} /> {src ? "Change photo" : "Upload photo"}</Button>
         {src && <Button type="button" size="sm" variant="ghost" className="text-rose-700 hover:bg-rose-50" onClick={() => onPick(null)}><Trash2 size={14} /> Remove</Button>}
       </div>
-      <p className="mt-1.5 text-xs text-muted">PNG, JPG or WebP, up to 2 MB.</p>
+      <p className="mt-1.5 text-xs text-muted">PNG, JPG or WebP. Large pictures are compressed automatically.</p>
     </div>
   </div>;
 }
@@ -102,7 +101,7 @@ function GroupPicker({ groups, groupIds, newGroupName, onChange }: { groups: Rec
       <input id="group-picker" autoComplete="off" value={query} placeholder={groups.length ? "Select a group or enter a new name" : "Enter group name"}
         onChange={(event) => { setQuery(event.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (available.length && !typed) return; if (typed && !exact && !available.length) create(); else if (available[0]) pick(available[0].id); } if (event.key === "Escape") setOpen(false); }}
-        className="min-h-[38px] w-full rounded-md border border-line bg-white px-3 py-2 text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/25" />
+        className="min-h-[2.65rem] w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15" />
       {open && (available.length > 0 || (typed && !exact)) && <ul role="listbox" className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-line bg-white py-1 shadow-lg">
         {available.map((g) => <li key={g.id}><button type="button" role="option" aria-selected={false} onMouseDown={(event) => event.preventDefault()} onClick={() => pick(g.id)} className="flex w-full px-3 py-2 text-left text-sm text-ink hover:bg-slate-50">{g.name}</button></li>)}
         {typed && !exact && <li><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={create} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-brand hover:bg-brand-soft/60"><Plus size={14} />Create group “{typed}”</button></li>}

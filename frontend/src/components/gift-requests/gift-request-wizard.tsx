@@ -39,7 +39,7 @@ const STEPS = [
 ];
 const FILE_TYPES = ["image/jpeg", "image/png", "application/pdf"];
 const MAX_FILE = 5 * 1024 * 1024;
-const control = "min-h-[38px] w-full rounded-md border bg-white px-3 py-2 text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/25 disabled:bg-slate-50 disabled:text-slate-400";
+const control = "min-h-[2.65rem] w-full rounded-xl border bg-white px-3 py-2 text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15 disabled:bg-slate-50 disabled:text-slate-400";
 const today = () => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate()); };
 const isoToday = () => { const now = today(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; };
 const addressOf = (row?: Row) => {
@@ -348,7 +348,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
             <DatePickerField id="gr-delivery" label="Required delivery date" required value={form.deliveryDate} onChange={(value) => { setForm({ deliveryDate: value }); clear("deliveryDate"); }} error={errors.deliveryDate} minDate={today()} placeholder="Select date" />
             <div>
               <Label id="gr-budget" required={form.budgetMode === "SPECIFIC"}>Gift budget (₹)</Label>
-              <input id="gr-budget" inputMode="decimal" autoComplete="off" disabled={form.budgetMode === "TOFAA_RECOMMEND"} value={form.budget} onChange={(event) => { setForm({ budget: event.target.value }); clear("budget"); }} aria-invalid={!!errors.budget} aria-describedby={errors.budget ? "gr-budget-error" : undefined} placeholder={form.budgetMode === "TOFAA_RECOMMEND" ? "TOFAA will recommend a budget" : "e.g. 3,00,000 – 5,00,000"} className={cn(control, errors.budget ? "border-rose-400" : "border-line")} />
+              <input id="gr-budget" inputMode="decimal" autoComplete="off" disabled={form.budgetMode === "TOFAA_RECOMMEND"} value={form.budget} onChange={(event) => { setForm({ budget: event.target.value }); clear("budget"); }} aria-invalid={!!errors.budget} aria-describedby={errors.budget ? "gr-budget-error" : undefined} placeholder={form.budgetMode === "TOFAA_RECOMMEND" ? "TOFAA will recommend a budget" : "Enter budget"} className={cn(control, errors.budget ? "border-rose-400" : "border-line")} />
               <FieldError id="gr-budget-error" message={errors.budget} />
               {!errors.budget && credits !== null && form.budgetMode === "SPECIFIC" && <p className="mt-1.5 text-xs text-muted">About {num(credits)} credits at the upper end of your budget.</p>}
               <label className="mt-2 flex min-h-8 cursor-pointer items-center gap-2 text-sm text-ink"><input type="checkbox" checked={form.budgetMode === "TOFAA_RECOMMEND"} onChange={(event) => { setForm({ budgetMode: event.target.checked ? "TOFAA_RECOMMEND" : "SPECIFIC" }); clear("budget"); }} className="h-4 w-4 rounded border-line accent-brand" /> Let TOFAA recommend a budget</label>
@@ -396,7 +396,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
                 </div>
                 <div>
                   <Label id="gr-context" optional>Context</Label>
-                  <input id="gr-context" value={form.relationshipContext} maxLength={200} onChange={(event) => setForm({ relationshipContext: event.target.value })} placeholder="e.g. Long standing partner, key client…" className={cn(control, "border-line")} />
+                  <input id="gr-context" value={form.relationshipContext} maxLength={200} onChange={(event) => setForm({ relationshipContext: event.target.value })} placeholder="Enter relationship context" className={cn(control, "border-line")} />
                 </div>
               </div>
             </Section>
@@ -411,7 +411,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
                       return <button key={item} type="button" aria-pressed={on} onClick={() => setForm({ interests: on ? form.interests.filter((value) => value !== item) : [...form.interests, item].slice(0, 12) })} className={cn("flex min-h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition", on ? "border-brand bg-brand text-white" : "border-line bg-white text-ink hover:bg-slate-50")}>{item}{on && <Check size={14} />}</button>;
                     })}
                     {customInterest === null ? <button type="button" onClick={() => setCustomInterest("")} className="flex min-h-10 items-center gap-1.5 rounded-full border border-line bg-white px-4 text-sm font-medium text-ink hover:bg-slate-50">Other <Plus size={14} /></button>
-                      : <input autoFocus value={customInterest} maxLength={40} aria-label="Other interest" placeholder="Type and press Enter" onChange={(event) => setCustomInterest(event.target.value)} onBlur={() => setCustomInterest(null)}
+                      : <input autoFocus value={customInterest} maxLength={40} aria-label="Other interest" placeholder="Enter value and press Enter" onChange={(event) => setCustomInterest(event.target.value)} onBlur={() => setCustomInterest(null)}
                         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); const text = customInterest.trim(); if (text && !form.interests.some((item) => item.toLowerCase() === text.toLowerCase())) setForm({ interests: [...form.interests, text].slice(0, 12) }); setCustomInterest(null); } if (event.key === "Escape") { event.stopPropagation(); setCustomInterest(null); } }}
                         className="min-h-10 w-44 rounded-full border border-brand bg-white px-4 text-sm outline-none focus:ring-4 focus:ring-brand/15" />}
                   </div>
@@ -433,7 +433,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
             </Section>
 
             <Section icon={<FileText size={24} />} title="Special Instructions" subtitle="Any specific instructions for TOFAA team.">
-              <textarea id="gr-instructions" aria-label="Special instructions" value={form.specialInstructions} maxLength={500} rows={3} onChange={(event) => setForm({ specialInstructions: event.target.value })} placeholder="e.g. Prefer a premium brand, avoid certain categories, add a personal note…" className={cn(control, "resize-none border-line")} />
+              <textarea id="gr-instructions" aria-label="Special instructions" value={form.specialInstructions} maxLength={500} rows={3} onChange={(event) => setForm({ specialInstructions: event.target.value })} placeholder="Enter special instructions" className={cn(control, "resize-none border-line")} />
               <p className="mt-1 text-right text-xs text-muted">{form.specialInstructions.length} / 500</p>
             </Section>
           </div>
@@ -452,7 +452,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
             </Section>
             <div className="grid gap-4 md:grid-cols-2">
               <Section icon={<MessageSquare size={22} />} title="Personal Message" subtitle="Add a personal note with the gift.">
-                <textarea aria-label="Personal message" value={form.message} maxLength={300} rows={4} onChange={(event) => setForm({ message: event.target.value })} placeholder="e.g. Warm birthday wishes from the team." className={cn(control, "resize-none border-line")} />
+                <textarea aria-label="Personal message" value={form.message} maxLength={300} rows={4} onChange={(event) => setForm({ message: event.target.value })} placeholder="Enter message" className={cn(control, "resize-none border-line")} />
                 <p className="mt-1 text-right text-xs text-muted">{form.message.length} / 300</p>
               </Section>
               <Section icon={<FileText size={22} />} title="Attach Reference" subtitle="Share any reference image or document.">
@@ -480,7 +480,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
                 </div>
               </Section>
               <Section icon={<FileText size={22} />} title="Special Instructions" subtitle="Any specific instructions for TOFAA team.">
-                <textarea aria-label="Special instructions" value={form.specialInstructions} maxLength={500} rows={2} onChange={(event) => setForm({ specialInstructions: event.target.value })} placeholder="e.g. Prefer eco-friendly options, avoid alcohol…" className={cn(control, "resize-none border-line")} />
+                <textarea aria-label="Special instructions" value={form.specialInstructions} maxLength={500} rows={2} onChange={(event) => setForm({ specialInstructions: event.target.value })} placeholder="Enter special instructions" className={cn(control, "resize-none border-line")} />
               </Section>
             </div>
             <p className="flex items-start gap-3 rounded-2xl border border-line/70 bg-emerald-50/40 px-5 py-4 text-sm text-ink"><ShieldCheck size={22} className="mt-0.5 shrink-0 text-brand" /><span><strong className="block">Compliance Note</strong><span className="text-muted">Gifts to certain individuals (e.g. public officials) may require additional compliance review.</span></span></p>
@@ -521,7 +521,7 @@ function AddressRow({ value, onChange, startEditing }: { value: string; onChange
   const [editing, setEditing] = useState(startEditing);
   return <div className="flex items-start gap-3 rounded-xl border border-line bg-white px-4 py-3">
     <MapPin size={18} className="mt-1 shrink-0 text-muted" />
-    {editing ? <textarea autoFocus aria-label="Delivery address" value={value} rows={2} maxLength={600} onChange={(event) => onChange(event.target.value)} placeholder="Building, street, city and PIN code" className="min-h-14 w-full resize-none bg-transparent text-sm text-ink outline-none" />
+    {editing ? <textarea autoFocus aria-label="Delivery address" value={value} rows={2} maxLength={600} onChange={(event) => onChange(event.target.value)} placeholder="Enter address" className="min-h-14 w-full resize-none bg-transparent text-sm text-ink outline-none" />
       : <p className="min-w-0 flex-1 break-words py-1 text-sm text-ink">{value}</p>}
     <Button size="sm" variant="secondary" onClick={() => setEditing((current) => !current)}>{editing ? <><Check size={14} /> Done</> : <><Pencil size={14} /> Change</>}</Button>
   </div>;

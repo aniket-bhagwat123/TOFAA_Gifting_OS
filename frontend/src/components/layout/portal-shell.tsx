@@ -11,16 +11,23 @@ import { loadCurrentUser } from "@/features/auth/auth.slice";
 import { loadModule, selectedTenantKey, setSelectedTenant } from "@/features/modules/modules.slice";
 import { ALL_CLIENTS, type ClientOption, setClients } from "@/services/all-clients";
 import { ClientChooser } from "./client-chooser";
+import { useClientBranding } from "@/lib/use-client-branding";
+import { cn } from "@/lib/utils";
 
 export function PortalShell({ children }: { children: React.ReactNode }) {
   const dispatch = useAppDispatch();
   const [menuOpen, setMenuOpen] = useState(false);
+  // Menu size is remembered per browser, as in TOFAA CRM: full menu, or icons only.
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => { try { setCollapsed(localStorage.getItem("tofaa-menu-collapsed") === "1"); } catch { /* storage unavailable */ } }, []);
+  const toggleMenu = () => setCollapsed((c) => { try { localStorage.setItem("tofaa-menu-collapsed", c ? "0" : "1"); } catch { /* ignore */ } return !c; });
   const router = useRouter();
   const pathname = usePathname();
   const status = useAppSelector((state) => state.auth.status);
   const user = useAppSelector((state) => state.auth.user);
   const tenantOptions = useAppSelector((state) => state.modules.byKey.tenantOptions);
   const selectedTenantId = useAppSelector((state) => state.modules.selectedTenantId);
+  const branding = useClientBranding(status === "authenticated" ? user : null, status === "unauthenticated");
 
   useEffect(() => { if (status === "idle") void dispatch(loadCurrentUser()); }, [dispatch, status]);
   useEffect(() => {
@@ -47,5 +54,5 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
   }
   if (status !== "authenticated") return null;
 
-  return <div className="min-h-screen bg-canvas"><a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-white focus:px-4 focus:py-2">Skip to content</a><Sidebar mobileOpen={menuOpen} onClose={() => setMenuOpen(false)} /><div className="lg:pl-[216px]"><Topbar onMenu={() => setMenuOpen(true)} /><main id="main" className="animate-rise-in p-4 sm:p-5 lg:p-5">{children}</main></div><FirstLoginPasswordDialog open={mustReset} />{selectedTenantId === ALL_CLIENTS && <ClientChooser />}</div>;
+  return <div className="min-h-screen bg-canvas"><a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-white focus:px-4 focus:py-2">Skip to content</a><Sidebar mobileOpen={menuOpen} onClose={() => setMenuOpen(false)} branding={branding} collapsed={collapsed} onToggle={toggleMenu} /><div className={cn("transition-[padding] duration-200 ease-out", collapsed ? "lg:pl-[4.5rem]" : "lg:pl-60")}><Topbar onMenu={() => setMenuOpen(true)} /><main id="main" className="animate-rise-in p-4 md:p-6">{children}</main></div><FirstLoginPasswordDialog open={mustReset} />{selectedTenantId === ALL_CLIENTS && <ClientChooser />}</div>;
 }

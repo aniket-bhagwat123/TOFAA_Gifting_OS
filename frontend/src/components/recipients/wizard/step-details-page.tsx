@@ -9,7 +9,7 @@ import { type DetailsData, type Errors, type RecipientType } from "./wizard-type
 
 const COUNTRY_CODES = ["+91", "+1", "+44", "+971", "+65", "+61"];
 const BASE_CITIES = ["Mumbai", "Delhi", "Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Pune", "Ahmedabad", "Jaipur", "Gurugram"];
-const field = "h-[38px] w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/25";
+const field = "h-10 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15";
 
 /** Splits "+919876543210" into its country code and the rest, so each can sit in its own control. */
 function splitMobile(value: string): { code: string; number: string } {
@@ -41,7 +41,6 @@ function PhotoPicker({ photoUrl, onPick }: { photoUrl: string | null; onPick: (f
   const choose = (file?: File) => {
     if (!file) return;
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { toast.error("Choose a PNG, JPG or WebP image."); return; }
-    if (file.size > 2 * 1024 * 1024) { toast.error("That image is over 2 MB. Choose a smaller one."); return; }
     onPick(file);
   };
   return <div className="flex flex-col items-center text-center">
@@ -78,7 +77,7 @@ export function DetailsStepPage({ data, errors, photoUrl, cities, onChange, onPh
             trailing={data.name.trim().length >= 2 && !errors.name ? <CheckCircle2 size={20} className="text-emerald-500" aria-label="Looks good" /> : undefined} />
         </Field>
         <Field label="Mobile Number" htmlFor="wz-mobile" error={errors.mobile}>
-          <div className={cn("flex h-[38px] overflow-hidden rounded-md border bg-white transition focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/25", errors.mobile ? "border-rose-400" : "border-line")}>
+          <div className={cn("flex h-10 overflow-hidden rounded-xl border bg-white transition focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/25", errors.mobile ? "border-rose-400" : "border-line")}>
             <div className="relative flex shrink-0 items-center border-r border-line/80">
               <select aria-label="Country code" value={code} onChange={(event) => setMobile(event.target.value, number)} className="h-full appearance-none bg-transparent pl-3 pr-8 text-[0.9375rem] text-ink outline-none" style={{ border: 0, boxShadow: "none", borderRadius: 0 }}>
                 {COUNTRY_CODES.map((c) => <option key={c} value={c}>{c}</option>)}

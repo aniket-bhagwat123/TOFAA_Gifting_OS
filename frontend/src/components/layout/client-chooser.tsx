@@ -20,7 +20,7 @@ function ClientDialog({ clients, onPick, onCancel }: { clients: ClientOption[]; 
     <div role="dialog" aria-modal="true" aria-labelledby="client-chooser-title" className="w-full max-w-sm animate-rise-in rounded-2xl bg-white p-6 shadow-xl">
       <h2 id="client-chooser-title" className="text-lg font-semibold text-ink">Which client is this for?</h2>
       <p className="mt-1 text-sm text-muted">You are viewing all clients.</p>
-      <select autoFocus aria-label="Client" value={choice} onChange={(event) => setChoice(event.target.value)} className="mt-4 min-h-10 w-full rounded-md border border-line bg-white px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/25">
+      <select autoFocus aria-label="Client" value={choice} onChange={(event) => setChoice(event.target.value)} className="mt-4 min-h-10 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand/15">
         <option value="" disabled>Choose a client</option>
         {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
       </select>

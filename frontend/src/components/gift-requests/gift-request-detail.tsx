@@ -191,7 +191,7 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
           </div>
           {deciding && <>
             <label className="block space-y-1.5 text-sm font-medium text-ink">Note to TOFAA <span className="font-normal text-muted">(optional)</span>
-              <textarea value={decisionNote} onChange={(event) => { setDecisionNote(event.target.value); setDecisionError(null); }} rows={2} maxLength={2000} placeholder="Anything to add with your decision" className={inputClass} />
+              <textarea value={decisionNote} onChange={(event) => { setDecisionNote(event.target.value); setDecisionError(null); }} rows={2} maxLength={2000} placeholder="Enter note" className={inputClass} />
             </label>
             {decisionError && <p role="alert" className="text-sm text-rose-600">{decisionError}</p>}
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -268,12 +268,12 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
           <div className="space-y-3">
             {draftOptions.map((option, index) => <div key={index} className="space-y-2 rounded-xl border border-line p-3">
               <div className="flex items-center justify-between"><span className="text-xs font-semibold tracking-wide text-muted">OPTION {String.fromCharCode(65 + index)}</span>{draftOptions.length > 1 && <button type="button" aria-label="Remove option" onClick={() => setDraftOptions((current) => current.filter((_, i) => i !== index))} className="text-muted hover:text-rose-700"><Trash2 size={15} /></button>}</div>
-              <ImageUpload shape="square" maxMb={5} size="h-16 w-20 text-base" name={option.name || "Gift"} src={option.imageUrl || null} label={`Photo for option ${String.fromCharCode(65 + index)}`}
+              <ImageUpload shape="square" size="h-16 w-20 text-base" name={option.name || "Gift"} src={option.imageUrl || null} label={`Photo for option ${String.fromCharCode(65 + index)}`}
                 onUpload={async (file) => { const saved = await sendImage<{ url: string }>("post", `/admin/gift-requests/${requestId}/proposal-image`, file); setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, imageUrl: saved.url } : item))); }}
                 onRemove={async () => setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, imageUrl: "" } : item)))} />
-              <input value={option.name} onChange={(event) => setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, name: event.target.value } : item)))} placeholder="Gift name" maxLength={180} className={inputClass} />
-              <textarea value={option.description} onChange={(event) => setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, description: event.target.value } : item)))} placeholder="Short description" rows={2} maxLength={1000} className={inputClass} />
-              <input type="number" min={0} step="any" value={option.price} onChange={(event) => setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, price: event.target.value } : item)))} placeholder="Price per recipient (₹)" className={inputClass} />
+              <input value={option.name} onChange={(event) => setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, name: event.target.value } : item)))} placeholder="Enter gift name" maxLength={180} className={inputClass} />
+              <textarea value={option.description} onChange={(event) => setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, description: event.target.value } : item)))} placeholder="Enter description" rows={2} maxLength={1000} className={inputClass} />
+              <input type="number" min={0} step="any" value={option.price} onChange={(event) => setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, price: event.target.value } : item)))} placeholder="Enter price per recipient (₹)" className={inputClass} />
             </div>)}
             {draftOptions.length < 5 && <Button type="button" variant="secondary" size="sm" onClick={() => setDraftOptions((current) => [...current, { name: "", description: "", price: "", imageUrl: "" }])}><Plus size={15} /> Add option</Button>}
           </div>

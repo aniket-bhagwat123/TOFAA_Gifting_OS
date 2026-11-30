@@ -155,7 +155,13 @@ def events(tenant: Client, page: Annotated[int, Query(ge=1)] = 1, limit: Annotat
     if ids:
         rows = event_service.database.table("recipients").select("id,name").eq("tenant_id", tenant).in_("id", ids).execute().data or []
         names = {str(r["id"]): r["name"] for r in rows}
-    items = [{**e, "recipientName": names.get(e.get("recipientId"))} for e in found["items"]]
+    joined: dict[str, list[str]] = {}
+    if found["items"]:
+        rows = (event_service.database.table("event_participants").select("event_id,recipient_id").eq("tenant_id", tenant)
+                .in_("event_id", [e["id"] for e in found["items"]]).execute().data or [])
+        for row in rows:
+            joined.setdefault(str(row["event_id"]), []).append(str(row["recipient_id"]))
+    items = [{**e, "recipientName": names.get(e.get("recipientId")), "participantIds": joined.get(e["id"], [])} for e in found["items"]]
     return {"data": {**found, "items": items, "actionsEnabled": settings.CRM_KAM_ACTIONS_ENABLED}, "message": "OK"}
 
 

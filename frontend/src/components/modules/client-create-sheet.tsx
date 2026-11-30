@@ -5,6 +5,8 @@ import { Plus, Trash2, Building2, Loader2, RefreshCw, Eye, EyeOff, Camera } from
 import { toast } from "sonner";
 import { FormPanel, FormSection } from "@/components/ui/form-panel";
 import { CrmAccountSection } from "./crm-account-section";
+import { BrandColorField } from "./brand-color-field";
+import { DEFAULT_COLOR, isHex } from "@/lib/brand-color";
 import { Button } from "@/components/ui/button";
 import { RequiredMark } from "@/components/ui/required-mark";
 import { generatePassword, PASSWORD_MIN } from "@/lib/password";
@@ -67,7 +69,6 @@ function UserAvatarPicker({ user, tenantId, onUpdate }: {
 
   const handleFile = async (file: File) => {
     if (!IMG_TYPES.includes(file.type)) { toast.error("Choose a PNG, JPG or WebP image."); return; }
-    if (file.size > 2 * 1024 * 1024) { toast.error("That image is over 2 MB."); return; }
 
     if (user.serverId && tenantId) {
       // Existing user — upload immediately
@@ -122,8 +123,8 @@ interface ClientFields {
   emailDomain: string;
 }
 
-const f = "w-full rounded-md border min-h-9 px-2.5 py-1.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/25 border-line";
-const fErr = "w-full rounded-md border min-h-9 px-2.5 py-1.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/25 border-rose-400";
+const f = "w-full rounded-xl border min-h-[2.5rem] px-3.5 py-2 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand/15 border-line";
+const fErr = "w-full rounded-xl border min-h-[2.5rem] px-3.5 py-2 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand/15 border-rose-400";
 
 export function ClientCreateSheet({
   open,
@@ -149,10 +150,15 @@ export function ClientCreateSheet({
   const [logoPreview, setLogoPreview] = useState<string | null>(null); // object URL for create mode preview
   const [logoUrl, setLogoUrl] = useState<string | null>(null);         // current URL for edit mode
   const logoInputRef = useRef<HTMLInputElement>(null);
+  const hasColor = isHex(editClient?.brandColor);
+  const savedColor = isHex(editClient?.brandColor) ? editClient.brandColor.toUpperCase() : DEFAULT_COLOR;
+  const [color, setColor] = useState(DEFAULT_COLOR);
+  useEffect(() => { if (!open) { setLogoFile(null); setLogoPreview(null); } }, [open]);
 
   // When the sheet opens, populate client fields and load existing users (edit mode)
   useEffect(() => {
     if (!open) return;
+    setColor(savedColor);
 
     if (isEdit && editClient) {
       setClient({
@@ -261,6 +267,7 @@ export function ClientCreateSheet({
         });
 
         patchBody.deactivateUserIds = removedServerIds;
+        patchBody.brandColor = color; // what the preview shows is what gets saved
 
         const patched = await mutateModule("patch", `/tenants/${tenantId}`, patchBody) as Record<string, unknown>;
 
@@ -294,9 +301,11 @@ export function ClientCreateSheet({
         if (client.legalName.trim()) body.legalName = client.legalName.trim();
         if (client.gstin.trim()) body.gstin = client.gstin.trim();
         if (client.emailDomain.trim()) body.emailDomain = client.emailDomain.trim();
+        body.brandColor = color;
 
         const created = await mutateModule("post", "/tenants", body) as Record<string, unknown>;
         const newTenantId = String(created?.id ?? "");
+        if (!created?.brandColor) toast.warning("The brand colour could not be saved. An admin needs to apply the database migration 20261204100000_tenant_brand_color.sql.", { duration: 10000 });
 
         // Upload logo if one was selected
         if (logoFile && newTenantId) {
@@ -367,10 +376,12 @@ export function ClientCreateSheet({
               onUpload={async (file) => {
                 const saved = await sendImage<Record<string, unknown>>("put", `/tenants/${String(editClient!.id)}/logo`, file);
                 setLogoUrl(saved.logoUrl as string ?? null);
+                setLogoFile(file); // its main colour is selected below
               }}
               onRemove={async () => {
                 await deleteImage(`/tenants/${String(editClient!.id)}/logo`);
                 setLogoUrl(null);
+                setLogoFile(null);
               }}
             />
           ) : (
@@ -391,7 +402,6 @@ export function ClientCreateSheet({
                     const file = e.target.files?.[0];
                     if (!file) return;
                     if (!["image/png","image/jpeg","image/webp"].includes(file.type)) { toast.error("Choose a PNG, JPG or WebP image."); return; }
-                    if (file.size > 2 * 1024 * 1024) { toast.error("That image is over 2 MB."); return; }
                     setLogoFile(file);
                     setLogoPreview(URL.createObjectURL(file));
                     e.target.value = "";
@@ -404,7 +414,7 @@ export function ClientCreateSheet({
                   <Button type="button" size="sm" variant="ghost" className="text-rose-600 hover:bg-rose-50"
                     onClick={() => { setLogoFile(null); setLogoPreview(null); }}>Remove</Button>
                 )}
-                <p className="w-full text-xs text-muted">PNG, JPG or WebP, up to 2 MB.</p>
+                <p className="w-full text-xs text-muted">PNG, JPG or WebP. Large pictures are compressed automatically.</p>
               </div>
             </div>
           )}
@@ -421,20 +431,20 @@ export function ClientCreateSheet({
           )}
           <div className="space-y-1.5 sm:col-span-2">
             <label className="block text-sm font-medium text-ink">Name <RequiredMark /></label>
-            <input value={client.name} onChange={(e) => setC("name", e.target.value)} placeholder="Client name" className={clientErrors.name ? fErr : f} />
+            <input value={client.name} onChange={(e) => setC("name", e.target.value)} placeholder="Enter client name" className={clientErrors.name ? fErr : f} />
             {clientErrors.name && <p className="text-sm text-rose-600">{clientErrors.name}</p>}
           </div>
           <div className="space-y-1.5">
             <label className="block text-sm font-medium text-ink">Legal name</label>
-            <input value={client.legalName} onChange={(e) => setC("legalName", e.target.value)} placeholder="Legal name" className={f} />
+            <input value={client.legalName} onChange={(e) => setC("legalName", e.target.value)} placeholder="Enter legal name" className={f} />
           </div>
           <div className="space-y-1.5">
             <label className="block text-sm font-medium text-ink">GSTIN</label>
-            <input value={client.gstin} onChange={(e) => setC("gstin", e.target.value)} placeholder="GSTIN" className={f} />
+            <input value={client.gstin} onChange={(e) => setC("gstin", e.target.value)} placeholder="Enter GSTIN" className={f} />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <label className="block text-sm font-medium text-ink">Email domain</label>
-            <input value={client.emailDomain} onChange={(e) => setC("emailDomain", e.target.value)} placeholder="e.g. company.com" className={f} />
+            <input value={client.emailDomain} onChange={(e) => setC("emailDomain", e.target.value)} placeholder="Enter email domain" className={f} />
           </div>
         </div>
       </FormSection>
@@ -464,7 +474,7 @@ export function ClientCreateSheet({
                     <select
                       value={user.role}
                       onChange={(e) => updateUser(user._localId, { role: e.target.value as ClientRole })}
-                      className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/25"
+                      className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15"
                     >
                       {CLIENT_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                     </select>
@@ -485,7 +495,7 @@ export function ClientCreateSheet({
                     <input
                       value={user.fullName}
                       onChange={(e) => updateUser(user._localId, { fullName: e.target.value })}
-                      placeholder="Full name"
+                      placeholder="Enter full name"
                       className={user.errors.fullName ? fErr : f}
                     />
                     {user.errors.fullName && <p className="text-xs text-rose-600">{user.errors.fullName}</p>}
@@ -500,7 +510,7 @@ export function ClientCreateSheet({
                           type="email"
                           value={user.email}
                           onChange={(e) => updateUser(user._localId, { email: e.target.value })}
-                          placeholder="email@company.com"
+                          placeholder="Enter email"
                           className={user.errors.email ? fErr : f}
                         />
                         {user.errors.email && <p className="text-xs text-rose-600">{user.errors.email}</p>}
@@ -524,7 +534,7 @@ export function ClientCreateSheet({
                         type={user.showPwd ? "text" : "password"}
                         value={user.password}
                         onChange={(e) => updateUser(user._localId, { password: e.target.value })}
-                        placeholder={user.serverId ? "Blank = keep current" : "Password"}
+                        placeholder={user.serverId ? "Blank = keep current" : "Enter password"}
                         spellCheck={false}
                         className={`${user.errors.password ? fErr : f} pr-8 font-mono tracking-wide`}
                       />
@@ -556,6 +566,10 @@ export function ClientCreateSheet({
       </FormSection>
 
       {isEdit && <CrmAccountSection number={3} tenantId={String(editClient?.id ?? "")} />}
+
+      <FormSection number={isEdit ? 4 : 3} title="Brand colour" hint="This client's team sees it, with the logo, after signing in.">
+        {open && <BrandColorField logo={logoFile} savedLogoUrl={isEdit ? logoUrl : null} pickFromSaved={!hasColor} value={color} onChange={setColor} />}
+      </FormSection>
     </FormPanel>
   );
 }

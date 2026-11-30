@@ -23,7 +23,7 @@ export function RecipientFields({ register, control, errors, setValue, budget = 
     <InputField label="Job title" placeholder="Enter job title" autoComplete="off" registration={register("designation")} error={errors.designation?.message} />
     <div className="space-y-1.5">
       <label htmlFor="relationship" className="block text-xs font-medium text-ink">Relationship</label>
-      <select id="relationship" {...register("relationship")} className="min-h-[38px] w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/25">
+      <select id="relationship" {...register("relationship")} className="min-h-[2.65rem] w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15">
         <option value="">Not set</option>
         {RELATIONSHIPS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
       </select>

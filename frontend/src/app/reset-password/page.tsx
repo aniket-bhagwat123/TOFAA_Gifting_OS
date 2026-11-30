@@ -4,7 +4,8 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import { AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { PasswordField } from "@/components/ui/password-field";
 import { Spinner } from "@/components/ui/spinner";
@@ -62,36 +63,29 @@ function ResetPasswordForm() {
   };
 
   if (!ready) return <div className="flex justify-center py-10"><Spinner /></div>;
-  return <form noValidate onSubmit={submit} className="mt-8 space-y-6">
+  return <form noValidate onSubmit={submit} className="space-y-5">
     <PasswordField label="New password" required value={password} onChange={(value) => { setPassword(value); setErrors((current) => ({ ...current, password: undefined })); }} error={errors.password} showStrength allowGenerate autoFocus placeholder="Enter new password" />
     <PasswordField label="Confirm new password" required value={confirm} onChange={(value) => { setConfirm(value); setErrors((current) => ({ ...current, confirm: undefined })); }} error={errors.confirm} placeholder="Re-enter new password" />
-    <Button type="submit" size="lg" className="w-full" disabled={saving}>{saving ? "Saving…" : firstTime ? "Set password and continue" : "Update password"}</Button>
-    {!firstTime && <Link href="/home" className="flex min-h-11 items-center justify-center text-sm font-medium text-brand hover:underline">Cancel</Link>}
+    <Button type="submit" size="lg" className="w-full py-3" disabled={saving}>{saving ? "Saving…" : firstTime ? "Set password and continue" : "Update password"}</Button>
   </form>;
 }
 
 export default function ResetPasswordPage() {
-  return <main className="grid min-h-screen bg-white lg:grid-cols-2">
-    <section className="relative hidden overflow-hidden bg-[#0B2B24] p-12 text-white lg:flex lg:flex-col lg:justify-between">
-      <div className="absolute -right-28 -top-24 h-96 w-96 rounded-full bg-brand/40 blur-3xl" /><div className="absolute -bottom-40 -left-20 h-96 w-96 rounded-full bg-emerald-300/20 blur-3xl" />
-      <div className="relative flex items-center gap-3"><div className="rounded-xl bg-white/15 p-3"><Sparkles size={22} /></div><p className="font-semibold">TOFAA</p></div>
-      <div className="relative max-w-lg"><div className="mb-6 inline-flex rounded-2xl bg-white/15 p-4"><ShieldCheck size={30} /></div><h1 className="text-5xl font-semibold">Keep your account secure.</h1><p className="mt-6 max-w-md text-lg leading-8 text-white/75">Choose a strong password that only you know. It takes less than a minute.</p></div>
-      <p className="relative text-sm text-white/60">Your details are private and secure.</p>
-    </section>
-    <section className="flex items-center justify-center px-6 py-12">
-      <div className="w-full max-w-md animate-rise-in">
-        <div className="mb-10 flex items-center gap-3 lg:hidden"><div className="inline-flex rounded-xl bg-brand p-3 text-white"><Sparkles size={20} /></div><p className="font-semibold">TOFAA</p></div>
-        <Suspense fallback={null}><Heading /></Suspense>
-        <Suspense fallback={<div className="flex justify-center py-10"><Spinner /></div>}><ResetPasswordForm /></Suspense>
-      </div>
-    </section>
-  </main>;
+  return <AuthShell title={<Suspense fallback={null}><Title /></Suspense>} subtitle={<Suspense fallback={null}><Subtitle /></Suspense>} footer={<Suspense fallback={null}><Cancel /></Suspense>}>
+    <Suspense fallback={<div className="flex justify-center py-10"><Spinner /></div>}><ResetPasswordForm /></Suspense>
+  </AuthShell>;
 }
 
-function Heading() {
-  const firstTime = useSearchParams().get("flow") === "invite";
-  return <>
-    <h2 className="text-[2rem] font-semibold text-ink">{firstTime ? "Choose your own password" : "Change your password"}</h2>
-    <p className="mt-2 text-base text-muted">{firstTime ? "You signed in with a temporary password. Pick one only you know to continue." : "Choose a new password for your account."}</p>
-  </>;
+function Title() {
+  return <>{useSearchParams().get("flow") === "invite" ? "Choose your own password" : "Change your password"}</>;
+}
+
+function Subtitle() {
+  return <>{useSearchParams().get("flow") === "invite" ? "You signed in with a temporary password. Pick one only you know to continue." : "Choose a new password for your account."}</>;
+}
+
+/** Leaving is offered only when changing a password by choice: a temporary password has to be replaced. */
+function Cancel() {
+  if (useSearchParams().get("flow") === "invite") return null;
+  return <Link href="/home" className="inline-flex items-center gap-1 font-medium text-brand hover:underline"><ArrowLeft className="h-4 w-4" /> Cancel</Link>;
 }

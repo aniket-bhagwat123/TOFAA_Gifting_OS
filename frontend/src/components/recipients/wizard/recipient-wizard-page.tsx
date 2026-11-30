@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonSpinner } from "@/components/ui/spinner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -196,7 +197,7 @@ export function RecipientWizardPage({ forTenant }: { forTenant?: string } = {}) 
             {step === LAST
               ? <>
                 <button type="button" className={secondary} disabled={locked} onClick={() => go(step - 1)}><ArrowLeft size={16} /> Back to Edit</button>
-                <button type="submit" className={primary} disabled={locked || !ready}>{busy === "saving" ? "Saving…" : busy === "checking" ? "Checking…" : "Save Recipient"}</button>
+                <button type="submit" className={primary} disabled={locked || !ready}>{(busy === "saving" || busy === "checking") && <ButtonSpinner />}{busy === "saving" ? "Saving…" : busy === "checking" ? "Checking…" : "Save Recipient"}</button>
               </>
               : <>
                 <button type="button" className={cn(secondary, "bg-white")} disabled={locked} onClick={saveAndExit}><Save size={16} /> Save &amp; Exit</button>
