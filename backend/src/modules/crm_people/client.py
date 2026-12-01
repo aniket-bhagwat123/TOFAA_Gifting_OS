@@ -21,7 +21,7 @@ from src.modules.auth.rbac import Role
 log = logging.getLogger(__name__)
 
 PREFIX = "/api/v1/integrations/gifting"
-PASS_THROUGH = {400, 404, 409, 413, 422}
+PASS_THROUGH = {400, 403, 404, 409, 413, 422}  # CRM refusals the person should read as they are
 NOT_CONNECTED = "People are managed in TOFAA CRM, and the CRM connection is not set up (CRM_API_URL / CRM_API_KEY)."
 UNREACHABLE = "TOFAA CRM could not be reached, so the change was not saved. Try again in a moment."
 

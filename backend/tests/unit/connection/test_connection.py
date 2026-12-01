@@ -166,3 +166,16 @@ def test_nonsense_codes_are_refused(rows, code):
 def test_a_code_pointing_at_plain_http_elsewhere_is_refused(rows):
     with pytest.raises(Exception):
         accept(code_for(url="http://example.com"))
+
+
+def test_a_fresh_or_idle_instance_reads_the_saved_key_before_using_it(rows, monkeypatch):
+    rows[connection.SETTINGS_ROW] = {"apiKey": KEY, "peerUrl": "http://localhost:9000"}
+    monkeypatch.setattr(connection, "_applied_at", float("-inf"))
+    connection.refresh_if_stale()
+    assert getattr(connection.settings, connection.KEY_ATTR) == KEY
+    rows[connection.SETTINGS_ROW]["apiKey"] = "n" * 48
+    connection.refresh_if_stale()  # just read: not read again yet
+    assert getattr(connection.settings, connection.KEY_ATTR) == KEY
+    monkeypatch.setattr(connection, "_applied_at", connection._applied_at - connection.REFRESH_SECONDS)
+    connection.refresh_if_stale()
+    assert getattr(connection.settings, connection.KEY_ATTR) == "n" * 48

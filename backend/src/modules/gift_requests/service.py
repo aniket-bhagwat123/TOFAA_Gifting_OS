@@ -61,7 +61,6 @@ SUBMIT_LABELS = {
     "occasion": "an occasion or event",
     "delivery_date": "the required delivery date",
     "budget": "a gift budget (or let TOFAA recommend one)",
-    "initiated_via": "how this gift was initiated",
     "relationship": "the relationship with the recipient",
 }
 
@@ -621,8 +620,6 @@ class GiftRequestService:
             raise HTTPException(status_code=422, detail="The delivery date is in the past. Pick a new date before submitting.")
         if row.get("budget_mode", "SPECIFIC") == "SPECIFIC" and not (row.get("budget_max") or row.get("requested_budget")):
             missing.append("budget")
-        if not row.get("initiated_via"):
-            missing.append("initiated_via")
         if not row.get("relationship"):
             missing.append("relationship")
         if missing:

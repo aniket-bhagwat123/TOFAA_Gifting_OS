@@ -7,7 +7,7 @@ from src.modules.gift_requests.service import GiftRequestService
 
 complete = {
     "recipient_id": "r", "occasion_id": "o", "delivery_date": (date.today() + timedelta(days=5)).isoformat(),
-    "budget_mode": "SPECIFIC", "budget_max": "500000", "initiated_via": "SELF", "relationship": "Client",
+    "budget_mode": "SPECIFIC", "budget_max": "500000", "relationship": "Client",
 }
 
 
@@ -16,7 +16,7 @@ def test_complete_request_can_be_submitted():
     GiftRequestService._require_complete({**complete, "budget_mode": "TOFAA_RECOMMEND", "budget_max": None})
 
 
-@pytest.mark.parametrize("field", ["occasion_id", "delivery_date", "budget_max", "initiated_via", "relationship"])
+@pytest.mark.parametrize("field", ["occasion_id", "delivery_date", "budget_max", "relationship"])
 def test_submit_lists_what_is_missing(field):
     row = {**complete, field: None}
     with pytest.raises(HTTPException) as caught:

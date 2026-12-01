@@ -16,20 +16,20 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Sheet } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { GIFT_PURPOSES, GIFT_STYLES, INITIATED_VIA, INTERESTS, RELATIONSHIPS, type GiftRequest, budgetLabel, budgetText, codeOf, creditsFor, day, labelFrom, num, parseBudget, shortDay, useTenantId } from "./shared";
+import { GIFT_PURPOSES, GIFT_STYLES, INTERESTS, RELATIONSHIPS, type GiftRequest, budgetLabel, budgetText, codeOf, creditsFor, day, labelFrom, num, parseBudget, shortDay, useTenantId } from "./shared";
 
 type Row = Record<string, unknown>;
 type Style = "PREMIUM" | "THOUGHTFUL" | "PERSONALISED";
 type Form = {
   recipientId: string; source: "occasion" | "event"; occasionId: string; eventId: string; deliveryDate: string;
-  budgetMode: "SPECIFIC" | "TOFAA_RECOMMEND"; budget: string; initiatedVia: string;
+  budgetMode: "SPECIFIC" | "TOFAA_RECOMMEND"; budget: string;
   relationship: string; relationshipContext: string; interests: string[]; giftStyle: Style | ""; specialInstructions: string;
   deliveryAddress: string | null; message: string; giftPurpose: string;
 };
-type Errors = Partial<Record<"recipientId" | "source" | "deliveryDate" | "budget" | "initiatedVia" | "relationship" | "file", string>>;
+type Errors = Partial<Record<"recipientId" | "source" | "deliveryDate" | "budget" | "relationship" | "file", string>>;
 
 const EMPTY: Form = {
-  recipientId: "", source: "occasion", occasionId: "", eventId: "", deliveryDate: "", budgetMode: "SPECIFIC", budget: "", initiatedVia: "",
+  recipientId: "", source: "occasion", occasionId: "", eventId: "", deliveryDate: "", budgetMode: "SPECIFIC", budget: "",
   relationship: "", relationshipContext: "", interests: [], giftStyle: "", specialInstructions: "", deliveryAddress: null, message: "", giftPurpose: "",
 };
 const STEPS = [
@@ -71,6 +71,52 @@ function Summary({ rows }: { rows: Array<{ icon: ReactNode; label: string; value
     </div>
     <p className="flex items-start gap-3 rounded-2xl bg-amber-50 px-4 py-3.5 text-sm text-amber-900"><Lightbulb size={20} className="mt-0.5 shrink-0 text-amber-500" /><span><strong>Tip:</strong> You can always update the budget and details later.</span></p>
   </aside>;
+}
+
+/** A new occasion for the client, made in a dialog over the request (as in TOFAA CRM). React passes the dialog's events
+ *  on to the wizard's <form>, so it has no form of its own and Enter saves the occasion. */
+function NewOccasion({ tenantId, defaultDay, open, onOpenChange: setOpen, onCreated }: { tenantId: string; defaultDay: string; open: boolean; onOpenChange: (open: boolean) => void; onCreated: (occasion: Row) => void }) {
+  const [name, setName] = useState("");
+  const [date, setDate] = useState("");
+  const [errors, setErrors] = useState<{ name?: string; date?: string }>({});
+  const [saving, setSaving] = useState(false);
+
+  const start = () => { setName(""); setDate(defaultDay >= isoToday() ? defaultDay : ""); setErrors({}); setOpen(true); };
+  async function save() {
+    if (saving) return;
+    const found = { name: name.trim() ? undefined : "Name the occasion.", date: date ? undefined : "Pick the date." };
+    if (found.name || found.date) return setErrors(found);
+    setSaving(true);
+    try {
+      const made = await mutateModule("post", `/tenants/${tenantId}/occasions`, { occasionName: name.trim(), occasionDate: date }) as Row;
+      toast.success("Occasion created.");
+      setOpen(false);
+      onCreated(made);
+    } catch (err) { toast.error(getApiErrorMessage(err)); } finally { setSaving(false); }
+  }
+
+  const close = () => { if (!saving) setOpen(false); };
+  return <>
+    <button type="button" onClick={start} className="mt-2 inline-flex min-h-8 items-center gap-1 text-sm font-semibold text-brand hover:underline"><Plus size={15} /> Create occasion</button>
+    <Sheet open={open} zIndex="z-[85]" locked={saving} labelledBy="gr-new-occasion-title" className="max-w-md" onClose={close}>
+      <div className="space-y-4" onKeyDown={(event) => { if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") { event.preventDefault(); void save(); } }}>
+        <div>
+          <h2 id="gr-new-occasion-title" className="text-lg font-semibold text-ink">Create occasion</h2>
+          <p className="mt-1 text-sm text-muted">Add an occasion and use it for this request.</p>
+        </div>
+        <div>
+          <label htmlFor="gr-new-occasion" className="mb-1.5 block text-sm font-medium text-ink">Occasion name<RequiredMark /></label>
+          <input id="gr-new-occasion" autoFocus maxLength={150} value={name} onChange={(event) => { setName(event.target.value); setErrors((x) => ({ ...x, name: undefined })); }} aria-invalid={!!errors.name} aria-describedby={errors.name ? "gr-new-occasion-error" : undefined} className={cn("min-h-11 w-full rounded-xl border bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15", errors.name ? "border-rose-400" : "border-line")} />
+          <FieldError id="gr-new-occasion-error" message={errors.name} />
+        </div>
+        <DatePickerField id="gr-new-occasion-date" label="Occasion date" required value={date} onChange={(value) => { setDate(value); setErrors((x) => ({ ...x, date: undefined })); }} error={errors.date} minDate={today()} placeholder="Select date" />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" disabled={saving} onClick={close}>Cancel</Button>
+          <Button type="button" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save occasion"}</Button>
+        </div>
+      </div>
+    </Sheet>
+  </>;
 }
 
 const ignore = () => undefined; // while a recipient is being added on top
@@ -130,7 +176,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
           setFormState({
             recipientId: request.recipientId, source: request.eventId ? "event" : "occasion", occasionId: request.occasionId ?? "", eventId: request.eventId ?? "",
             deliveryDate: request.deliveryDate ?? "", budgetMode: request.budgetMode ?? "SPECIFIC", budget: budgetText(request.budgetMin ?? request.requestedBudget, request.budgetMax ?? request.requestedBudget),
-            initiatedVia: request.initiatedVia ?? "", relationship: request.relationship ?? "", relationshipContext: request.relationshipContext ?? "", interests: request.interests ?? [],
+            relationship: request.relationship ?? "", relationshipContext: request.relationshipContext ?? "", interests: request.interests ?? [],
             giftStyle: request.giftStyle ?? "", specialInstructions: request.specialInstructions ?? "", deliveryAddress: request.deliveryAddress ?? null, message: request.message ?? "", giftPurpose: request.giftPurpose ?? "",
           });
           setSavedFile(request.referenceFile ?? null);
@@ -159,6 +205,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   }, [file]);
 
   const [addingPerson, setAddingPerson] = useState(false);
+  const [addingOccasion, setAddingOccasion] = useState(false);
   /** Someone added from inside this form: list them, with their dates, and choose them. */
   const personAdded = (people: Row[]) => {
     const added = people.find((row) => !recipients.some((known) => known.id === row.id));
@@ -178,7 +225,6 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   const budget = parseBudget(form.budget);
   const credits = budget && budget !== "invalid" ? creditsFor(budget.max, unitPriceMinor) : null;
   const budgetSummary = form.budgetMode === "TOFAA_RECOMMEND" ? "TOFAA to recommend" : budget && budget !== "invalid" ? budgetLabel({ budgetMode: "SPECIFIC", budgetMin: budget.min, budgetMax: budget.max }) : "";
-  const initiatedLabel = labelFrom(INITIATED_VIA, form.initiatedVia);
 
   const validate = (target: number) => {
     const next: Errors = {};
@@ -191,7 +237,6 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
         if (!form.budget.trim()) next.budget = "Enter a budget, or let TOFAA recommend one.";
         else if (budget === "invalid") next.budget = "Enter an amount like 50,000 or a range like 3,00,000 – 5,00,000.";
       }
-      if (!form.initiatedVia) next.initiatedVia = "Tell us how this gift was initiated.";
     }
     if (target === 1 && !form.relationship) next.relationship = "Please choose your relationship with the recipient.";
     setErrors((current) => ({ ...current, ...next }));
@@ -217,7 +262,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
       occasionId: form.source === "occasion" ? form.occasionId : null, eventId: form.source === "event" ? form.eventId : null,
       deliveryDate: form.deliveryDate || null, budgetMode: form.budgetMode,
       budgetMin: range?.min ?? null, budgetMax: range?.max ?? null, requestedBudget: range?.max ?? null, requestedCredits: credits,
-      initiatedVia: form.initiatedVia || null, relationship: form.relationship || null, relationshipContext: form.relationshipContext.trim() || null,
+      relationship: form.relationship || null, relationshipContext: form.relationshipContext.trim() || null,
       interests: form.interests, giftStyle: form.giftStyle || null, deliveryAddress: address.trim() || null,
       message: form.message.trim() || null, giftPurpose: form.giftPurpose || null, specialInstructions: form.specialInstructions.trim() || null,
     };
@@ -309,7 +354,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
     </Sheet>;
   }
 
-  return <><Sheet open onClose={addingPerson ? ignore : requestClose} locked={!!busy} labelledBy="gr-wizard-title" className="flex max-w-5xl flex-col overflow-hidden !p-0 max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:rounded-none">
+  return <><Sheet open onClose={addingPerson || addingOccasion ? ignore : requestClose} locked={!!busy} labelledBy="gr-wizard-title" className="flex max-w-5xl flex-col overflow-hidden !p-0 max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:rounded-none">
     <header className="flex items-start gap-3 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:gap-4 sm:px-8 sm:pb-4 sm:pt-6">
       <span className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand sm:flex"><Gift size={26} /></span>
       <div className="min-w-0 flex-1"><h2 id="gr-wizard-title" className="text-lg font-bold text-ink sm:text-2xl">{editing ? "Edit gift request" : "New gift request"}</h2>
@@ -344,6 +389,9 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
               <span id="gr-source" className="mb-1.5 block text-sm font-medium text-ink">Occasion or event<RequiredMark /></span>
               <SearchableSelect name="source" labelId="gr-source" options={sourceOptions} value={sourceValue} loading={false} loadError={null} placeholder="Select an occasion or event" error={errors.source} required onChange={(value) => { const [kind, id] = value.split(":"); setForm(kind === "event" ? { source: "event", eventId: id, occasionId: "" } : { source: "occasion", occasionId: id, eventId: "" }); clear("source"); }} />
               <FieldError id="gr-source-error" message={errors.source} />
+              {/* A super admin's occasions are for every client, so they are made in the Gift Calendar instead. */}
+              {tenantId && user?.platformRole !== "SUPER_ADMIN" && <NewOccasion key={tenantId} tenantId={tenantId} defaultDay={form.deliveryDate} open={addingOccasion} onOpenChange={setAddingOccasion}
+                onCreated={(occasion) => { setOccasions((current) => [...current, occasion]); setForm({ source: "occasion", occasionId: String(occasion.id), eventId: "" }); clear("source"); }} />}
             </div>
             <DatePickerField id="gr-delivery" label="Required delivery date" required value={form.deliveryDate} onChange={(value) => { setForm({ deliveryDate: value }); clear("deliveryDate"); }} error={errors.deliveryDate} minDate={today()} placeholder="Select date" />
             <div>
@@ -362,21 +410,6 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
               {([["SPECIFIC", "I have a budget"], ["TOFAA_RECOMMEND", "Let TOFAA recommend"]] as const).map(([value, label]) => <label key={value} className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm text-ink"><input type="radio" name="budgetMode" checked={form.budgetMode === value} onChange={() => { setForm({ budgetMode: value }); clear("budget"); }} className="h-4 w-4 accent-brand" />{label}</label>)}
             </div>
           </fieldset>
-
-          <div className="rounded-2xl border border-line/70 p-5">
-            <div className="flex items-start gap-3"><MessageSquare size={22} className="mt-1 shrink-0 text-brand" /><div className="min-w-0 flex-1">
-              <Label id="gr-initiated" required>How was this gift initiated?</Label>
-              <div className="relative">
-                <select id="gr-initiated" value={form.initiatedVia} onChange={(event) => { setForm({ initiatedVia: event.target.value }); clear("initiatedVia"); }} aria-invalid={!!errors.initiatedVia} aria-describedby={errors.initiatedVia ? "gr-initiated-error" : undefined} className={cn(control, "appearance-none pr-10", !form.initiatedVia && "text-slate-400", errors.initiatedVia ? "border-rose-400" : "border-line")}>
-                  <option value="">Select option</option>
-                  {INITIATED_VIA.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-                <ChevronDown size={16} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted" />
-              </div>
-              <FieldError id="gr-initiated-error" message={errors.initiatedVia} />
-              <p className="mt-1.5 text-xs text-muted">This helps us understand the context and serves as a reference for the request.</p>
-            </div></div>
-          </div>
         </div>}
 
         {step === 1 && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
@@ -440,7 +473,6 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
           <Summary rows={[
             { icon: <User size={17} />, label: "Recipient", value: String(recipient?.name ?? "") }, { icon: <Gift size={17} />, label: "Occasion", value: sourceName },
             { icon: <CalendarDays size={16} />, label: "Delivery Date", value: form.deliveryDate ? day(form.deliveryDate) : "" }, { icon: <span className="text-base font-bold">₹</span>, label: "Budget Range", value: budgetSummary },
-            { icon: <MessageSquare size={17} />, label: "Initiated By", value: initiatedLabel },
           ]} />
         </div>}
 
@@ -488,7 +520,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
           <Summary rows={[
             { icon: <User size={17} />, label: "Recipient", value: String(recipient?.name ?? "") }, { icon: <Gift size={17} />, label: "Occasion", value: sourceName },
             { icon: <CalendarDays size={16} />, label: "Delivery Date", value: form.deliveryDate ? day(form.deliveryDate) : "" }, { icon: <span className="text-base font-bold">₹</span>, label: "Budget Range", value: budgetSummary },
-            { icon: <MessageSquare size={17} />, label: "Initiated By", value: initiatedLabel }, { icon: <Users size={17} />, label: "Relationship", value: form.relationship },
+            { icon: <Users size={17} />, label: "Relationship", value: form.relationship },
             { icon: <Star size={17} />, label: "Gift Style", value: GIFT_STYLES.find((item) => item.value === form.giftStyle)?.label }, { icon: <MessageSquare size={17} />, label: "Message", value: form.message.trim() },
           ]} />
         </div>}

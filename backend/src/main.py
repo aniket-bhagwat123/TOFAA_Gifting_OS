@@ -8,6 +8,7 @@ from typing import AsyncGenerator
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from postgrest.exceptions import APIError as PostgrestAPIError
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -20,6 +21,7 @@ from src.core import activity, audit, telemetry
 from src.core.config import settings
 from src.core.ttl_cache import lookups
 from src.modules import crm_clients_notice
+from src.modules.connection import service as connection
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -29,7 +31,6 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Startup actions: catch the People mirror up with the CRM (in the background; tests never call out)
     if not os.environ.get("PYTEST_CURRENT_TEST"):
-        from src.modules.connection import service as connection
         from src.modules.crm_people.sync import people_mirror
 
         connection.start()  # saved API key and address, before anything that calls the CRM
@@ -74,6 +75,8 @@ async def _read_facts(response: Response) -> tuple[Response, dict]:
 @app.middleware("http")
 async def request_pipeline(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
     """One middleware for everything per-request: timing, audit trail, cache refresh, security headers."""
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        await run_in_threadpool(connection.refresh_if_stale)  # the saved CRM key and address
     context = audit.begin()
     stats = telemetry.begin()
     response = await call_next(request)
