@@ -7,7 +7,7 @@ import { useAppSelector } from "@/store/hooks";
 import { cn } from "@/lib/utils";
 import { shortName, type ClientBranding } from "@/lib/use-client-branding";
 import { moduleConfig, type PlatformRole } from "@/features/modules/module-config";
-import { Home, Building2, Users, CalendarDays, ClipboardList, Gift, Wallet, CalendarRange, History, Lightbulb, X, ChevronLeft, ChevronRight } from "lucide-react";
+import { Home, Building2, Users, CalendarDays, ClipboardList, Gift, Wallet, CalendarRange, History, Lightbulb, Plug, X, ChevronLeft, ChevronRight } from "lucide-react";
 
 type Role = PlatformRole;
 
@@ -27,7 +27,8 @@ export const NAV: NavItem[] = [
   item("activity", "Activity", History),
   item("gifts", "Gifts", Gift),
   item("events", "Events", CalendarRange),
-  item("clients", "Clients", Building2)
+  item("clients", "Clients", Building2),
+  { label: "CRM connection", href: "/integrations", icon: Plug, roles: ["SUPER_ADMIN"] }
 ];
 
 /** The top of the menu, as in TOFAA CRM: TOFAA's mark, or for a client's team their company's logo (its short name

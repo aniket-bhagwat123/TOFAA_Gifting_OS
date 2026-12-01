@@ -1,6 +1,6 @@
 """Recipient request and response DTOs."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -177,6 +177,7 @@ class RecipientRead(BaseModel):
     anniversary_budget: Decimal | None = None
     version: int = 1
     next_occasion: NextOccasion | None = None
+    updated_at: datetime | None = None
     completeness: dict | None = None
     # Filled in on the list only.
     events: list[OccasionRef] = Field(default_factory=list)

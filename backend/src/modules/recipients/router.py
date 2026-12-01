@@ -65,7 +65,7 @@ def list_recipients(
         int | None,
         Query(alias="upcomingDays", ge=1, le=366, description="Only people whose next birthday/anniversary is within this many days."),
     ] = None,
-    sort: Annotated[Literal["name", "city", "mobile", "created", "nextOccasion"], Query()] = "created",
+    sort: Annotated[Literal["name", "city", "mobile", "created", "updated", "nextOccasion"], Query()] = "updated",
     order: Annotated[Literal["asc", "desc"] | None, Query()] = None,
 ) -> RecipientList:
     """List recipients visible to a user in the requested tenant. Every filter is optional."""
@@ -83,7 +83,7 @@ def list_recipients(
         upcoming_days=upcoming_days,
         sort=sort,
         # Newest first unless told otherwise; names, cities and dates read best A→Z / soonest first.
-        descending=(order == "desc") if order else sort == "created",
+        descending=(order == "desc") if order else sort in ("created", "updated"),
     )
 
 

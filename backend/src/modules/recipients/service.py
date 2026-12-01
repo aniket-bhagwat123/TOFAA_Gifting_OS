@@ -46,7 +46,7 @@ MAX_DIRECTORY_ROWS = 5000
 MAX_PUSHED_MEMBER_IDS = 150
 # The summary changes only when people change, so it is remembered briefly (any write clears it).
 # Sort keys the list accepts -> the database column (None = worked out in Python).
-SORT_COLUMNS = {"name": "name", "city": "city", "mobile": "mobile_number", "created": "created_at", "nextOccasion": None}
+SORT_COLUMNS = {"name": "name", "city": "city", "mobile": "mobile_number", "created": "created_at", "updated": "updated_at", "nextOccasion": None}
 _UNSAFE_SEARCH = re.compile(r"[,()%*\\:]")
 
 
@@ -178,7 +178,7 @@ class RecipientService:
         in_memory = upcoming_days is not None or sort == "nextOccasion" or (member_ids is not None and not push_members)
         query = (
             self.database.table("recipients")
-            .select(f"{self._columns()},created_at", count="exact")
+            .select(f"{self._columns()},created_at,updated_at", count="exact")
             .eq("tenant_id", tenant_id)
             .is_("deleted_at", "null")
         )
@@ -214,7 +214,7 @@ class RecipientService:
                 next_cursor=next_page_cursor(page, limit, total_records),
             )
 
-        rows = query.order("created_at", desc=True).range(0, MAX_DIRECTORY_ROWS - 1).execute().data or []
+        rows = query.order("updated_at" if sort == "updated" else "created_at", desc=True).range(0, MAX_DIRECTORY_ROWS - 1).execute().data or []
         if member_ids is not None:
             rows = [row for row in rows if str(row["id"]) in member_ids]
         items = [_read(row, today) for row in rows]

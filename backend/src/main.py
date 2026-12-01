@@ -29,8 +29,10 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Startup actions: catch the People mirror up with the CRM (in the background; tests never call out)
     if not os.environ.get("PYTEST_CURRENT_TEST"):
+        from src.modules.connection import service as connection
         from src.modules.crm_people.sync import people_mirror
 
+        connection.start()  # saved API key and address, before anything that calls the CRM
         people_mirror.catch_up_in_background()
         stop = people_mirror.start_periodic(settings.CRM_SYNC_INTERVAL_SECONDS)
         yield

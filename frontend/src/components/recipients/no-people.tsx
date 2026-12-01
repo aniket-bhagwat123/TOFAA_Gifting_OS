@@ -40,6 +40,6 @@ export function NoPeople({ tenantId, empty, link = false, onAdded, onOpenChange 
       <p className="mt-0.5 text-sm text-amber-800">Add the first one to continue.</p>
       <Button type="button" size="sm" className="mt-3" onClick={() => show(true)}><UserPlus size={15} /> Add a recipient{name ? ` to ${name}` : ""}</Button>
     </div> : link && <button type="button" onClick={() => show(true)} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline"><Plus size={15} /> Add new recipient</button>}
-    {open && <RecipientCreatePanel open zIndex="z-[85]" endpoints={endpoints} userId={user.id} onClose={close} onSaved={() => { saved.current = true; }} onViewProfile={() => undefined} doneLabel="Use in this form" />}
+    {open && <RecipientCreatePanel open zIndex="z-[85]" endpoints={endpoints} userId={user.id} onClose={close} onSaved={() => { saved.current = true; }} doneLabel="Use in this form" />}
   </div>;
 }

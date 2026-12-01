@@ -11,7 +11,7 @@ import { iconButton, table } from "@/components/ui/table-styles";
 import { cn } from "@/lib/utils";
 import { type DirectoryRow, longDate, occasionsOf, prettyMobile, relationshipMeta, shortMonthDay } from "./recipient-utils";
 
-export type SortKey = "name" | "mobile" | "city" | "nextOccasion";
+export type SortKey = "name" | "mobile" | "city" | "nextOccasion" | "updated";
 export type SortState = { key: SortKey; descending: boolean };
 
 const COLUMNS: Array<{ label: string; sort?: SortKey }> = [

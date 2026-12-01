@@ -59,7 +59,7 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [sort, setSort] = useState<SortState>({ key: "name", descending: false });
+  const [sort, setSort] = useState<SortState>({ key: "updated", descending: true });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   useEffect(() => { try { const saved = Number(window.localStorage.getItem(PAGE_SIZE_KEY)); if (PAGE_SIZES.includes(saved)) setPageSize(saved); } catch { /* the default is fine */ } }, []);
@@ -322,9 +322,9 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
 
     {createAsk.dialog}{importAsk.dialog}{groupAsk.dialog}
     <RecipientCreatePanel open={createOpen && createAsk.ready} endpoints={endpointsFor(createAsk.tenantId)} userId={user?.id} onClose={() => { setCreateOpen(false); if (startNew) router.replace("/recipients"); }} onSaved={refresh}
-      onViewProfile={(id) => { getModuleRecords(`${ready?.recipients}/${id}`, {}).then((row) => setTarget(row as RecipientRow)).catch(() => toast.error("We couldn't open that recipient.")); }} />
+      />
     <RecipientCreatePanel open={!!editTarget} editTarget={editTarget} endpoints={endpointsFor(ownerOf(editTarget ? String(editTarget.id) : null))} userId={user?.id} onClose={() => setEditTarget(null)} onSaved={refresh} onEdited={() => { setEditTarget(null); refresh(); }}
-      onViewProfile={(id) => { getModuleRecords(`${ready?.recipients}/${id}`, {}).then((row) => setTarget(row as RecipientRow)).catch(() => toast.error("We couldn't open that recipient.")); }} />
+      />
     <RecipientDialog target={target} endpoint={ready?.recipients ?? ""} onClose={() => setTarget(null)} onPhotoChanged={refresh} onSaved={(addAnother) => { if (!addAnother) setTarget(null); refresh(); }} onDelete={(row) => setConfirm([row as DirectoryRow])} />
     <GroupSheet group={groupAsk.ready ? groupSheet : null} endpoint={endpointsFor(groupAsk.tenantId)?.groups ?? ""} recipients={groupPeople} loadingRecipients={!everyone.length && rows.length > 0} presetIds={groupAsk.tenantId ? groupPreset.filter((id) => ownerOf(id) === groupAsk.tenantId) : groupPreset} onClose={() => setGroupSheet(null)} onSaved={() => { if (groupSheet === "new" && groupPreset.length) setSelected(new Set()); setGroupSheet(null); refresh(); }} />
     {clientTenantId && <SendGiftDialog target={sendTarget} tenantId={clientTenantId} onClose={() => setSendTarget(null)} onSent={() => setSendTarget(null)} />}

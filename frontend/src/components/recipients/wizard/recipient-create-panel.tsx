@@ -47,11 +47,11 @@ function rowToInitial(row: DirectoryRow): WizardData {
   };
 }
 
-export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onClose, onSaved, onEdited, onViewProfile, zIndex, doneLabel }: {
+export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onClose, onSaved, onEdited, zIndex, doneLabel }: {
   zIndex?: string; doneLabel?: string; // when opened from inside another form
   open: boolean; endpoints: SaveEndpoints | null; userId?: string;
   editTarget?: DirectoryRow | null;
-  onClose: () => void; onSaved: () => void; onEdited?: () => void; onViewProfile: (id: string) => void;
+  onClose: () => void; onSaved: () => void; onEdited?: () => void;
 }) {
   const isEdit = !!editTarget;
   const tenantKey = endpoints?.recipients.split("/")[2];
@@ -186,24 +186,22 @@ export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onCl
     if (await checkDetails()) { isEdit ? await saveEdit() : await saveNew(); }
   };
 
-  const reset = () => { clearDraft(key); setStep(0); setReached(0); setData(EMPTY); setPhoto(null); setDuplicates([]); setErrors({}); setResult(null); setSavedAt(null); };
   const close = () => { if (!isEdit && !result && hasContent(data)) setConfirmCancel(true); else onClose(); };
 
   // ── success state (add mode only) ─────────────────────────────────────────
   if (result) {
-    return <FormPanel zIndex={zIndex} open={open} onClose={onClose} width="2xl" icon={<CheckCircle2 size={26} />} title="Recipient added"
-      description="The recipient is saved and shared with your TOFAA team."
-      footer={<div className="flex flex-wrap gap-3">
-        <Button className="flex-1" onClick={() => { onClose(); onViewProfile(result.recipientId); }}>{doneLabel ?? "View recipient profile"}</Button>
-        <Button variant="secondary" className="flex-1" onClick={reset}><UserPlus size={16} /> Add another</Button>
-        <Button variant="secondary" className="flex-1" onClick={onClose}>Close</Button>
-      </div>}>
-      <p className="text-sm font-semibold capitalize text-ink">{result.name}</p>
-      {result.warnings.length > 0 && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+    return <Sheet open={open} zIndex={zIndex} labelledBy="recipient-added-title" className="max-w-sm" onClose={onClose}>
+      <div className="text-center">
+        <CheckCircle2 size={44} className="mx-auto text-brand" aria-hidden />
+        <h2 id="recipient-added-title" className="mt-3 text-[17px] font-semibold text-ink">Recipient added</h2>
+        <p className="mt-1 text-sm text-muted"><span className="font-semibold capitalize text-ink">{result.name}</span> is saved and shared with your TOFAA team.</p>
+      </div>
+      {result.warnings.length > 0 && <div role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
         <p className="font-semibold">Some details could not be saved</p>
         <ul className="mt-1 list-disc pl-5">{result.warnings.map((w) => <li key={w.section}>{w.section}: {w.message}</li>)}</ul>
       </div>}
-    </FormPanel>;
+      <Button className="mt-5 w-full" onClick={onClose}>{doneLabel ?? "Done"}</Button>
+    </Sheet>;
   }
 
   const locked = busy !== "" || (isEdit && loadingProfile);

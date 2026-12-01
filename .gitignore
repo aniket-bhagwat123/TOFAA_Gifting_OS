@@ -38,3 +38,6 @@ mobile/android/local.properties
 .DS_Store
 Thumbs.db
 .idea/
+
+# Data migration output holds personal data and passwords
+data_migration/out/

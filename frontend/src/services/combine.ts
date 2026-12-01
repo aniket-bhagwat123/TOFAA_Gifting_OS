@@ -25,6 +25,7 @@ function order(path: string, query: Query, sample: Row): ((a: Row, b: Row) => nu
   if (/\/recipients$/.test(path) && "name" in sample) {
     const field = ({ name: "name", city: "city", mobile: "mobileNumber" } as Record<string, string>)[sort];
     if (field) return by(field, query.order === "desc");
+    if (sort === "updated") return by("updatedAt", query.order !== "asc");
     if (sort !== "nextOccasion" && "createdAt" in sample) return by("createdAt", query.order !== "asc");
   }
   if ("changedAt" in sample) return by("changedAt", true);
