@@ -143,13 +143,13 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <Link href="/requests" className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink"><ChevronLeft size={16} /> Gift requests</Link>
-        <div className="flex flex-wrap items-center gap-3"><h2 className="text-2xl font-bold text-ink sm:text-3xl">{request.title}</h2><StatusChip status={status} /></div>
+        <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-bold text-ink sm:text-3xl">{request.title}</h2><StatusChip status={status} /></div>
         <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-muted"><span className="rounded-full bg-brand-soft px-2.5 py-0.5 font-bold text-brand">{codeOf(request)}</span> Requested by {request.createdByName ?? "—"}{request.createdByRole === "CLIENT" ? " (EA)" : ""} · {day(request.createdAt)} · For {request.recipientName ?? "—"}</p>
       </div>
       {isClient && CANCELLABLE.includes(status) && <Button variant="secondary" onClick={() => open({ kind: "cancel" })}>Cancel request</Button>}
     </div>
 
-    <Card className="px-6 py-5">
+    <Card className="px-4 py-4 sm:px-6 sm:py-5">
       <ol className="grid grid-cols-4 gap-3 sm:grid-cols-7 sm:gap-4">
         {STEPS.map((step, index) => {
           const done = stopped ? index <= lastReached : index <= currentStep;
@@ -171,7 +171,7 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
         {status !== "PROPOSAL_READY" && <StatusCard request={request} isClient={isClient} canFinish={isClient || (superAdmin && status === "DRAFT")} busy={busy} onEdit={() => setEditing(true)}
           onSubmit={() => void act(() => mutateModule("post", `${base}/submit`, {}), "Sent to TOFAA.")} />}
 
-        {(options.length > 0 && (status === "PROPOSAL_READY" || approved)) && <Card className="space-y-6 p-6 sm:p-7">
+        {(options.length > 0 && (status === "PROPOSAL_READY" || approved)) && <Card className="space-y-5 p-4 sm:space-y-6 sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div><h3 className="text-lg font-semibold text-ink">Proposal from TOFAA</h3><p className="text-sm text-muted">{deciding ? "Pick one option, then approve — or ask for changes." : approved ? "You confirmed this option." : "Waiting for the client to decide."}</p></div>
             {publisher && <p className="text-sm text-muted">Published {day(publisher.createdAt)}</p>}
@@ -203,7 +203,7 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
 
         {!isClient && <StaffActions status={status} busy={busy} onStart={() => void act(() => mutateModule("post", `/admin/gift-requests/${requestId}/start-review`, {}), "Review started.")} onMove={(path, message) => void act(() => mutateModule("post", `/admin/gift-requests/${requestId}/${path}`, {}), message)} onOpen={open} />}
 
-        <Card className="space-y-6 p-6 sm:p-7">
+        <Card className="space-y-5 p-4 sm:space-y-6 sm:p-7">
           <div className="flex items-center justify-between"><h3 className="text-lg font-semibold text-ink">Request brief</h3>{(isClient ? status === "DRAFT" || status === "NEEDS_INFO" : superAdmin && status === "DRAFT") && <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil size={14} /> Edit</Button>}</div>
           <dl className="grid gap-x-8 gap-y-5 text-sm sm:grid-cols-3">
             <Brief label="Request ID" value={request.requestCode} /><Brief label="Recipient" value={request.recipientName} /><Brief label={request.eventId ? "Event" : "Occasion"} value={request.occasionName ?? (request.eventName ? `${request.eventName}${request.eventDate ? ` · ${shortDay(request.eventDate)}` : ""}` : null)} />

@@ -251,8 +251,8 @@ export function GroupsPanel({ embedded = false }: { embedded?: boolean } = {}) {
                   {!state || state.status === "loading" ? <div className="space-y-2 rounded-xl border border-line p-4" aria-busy="true">{Array.from({ length: Math.min(group.recipientIds.length, 4) }).map((_, i) => <div key={i} className="h-10 animate-pulse rounded-lg bg-slate-100" />)}</div>
                     : state.status === "error" ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800"><span>We couldn&apos;t load these recipients. {state.error}</span><Button size="sm" variant="secondary" onClick={() => void loadMembers(group)}>Try again</Button></div>
                       : !shown.length ? <p className="rounded-xl border border-line px-4 py-8 text-center text-muted">No recipients match your search.</p>
-                        : <div className="overflow-hidden rounded-xl border border-line">
-                          <table className={`${table.root} hidden md:table`}>
+                        : <div className="overflow-x-auto rounded-xl border border-line">
+                          <table className={`${table.root} min-w-[38rem]`}>
                             <thead className={table.head}><tr className={table.headRow}>
                               <th className={table.th}>Recipient</th><th className={table.th}>Mobile</th><th className={table.th}>City</th><th className={table.th}>Birthday</th><th className={`${table.th} text-right`}>Actions</th>
                             </tr></thead>
@@ -266,14 +266,6 @@ export function GroupsPanel({ embedded = false }: { embedded?: boolean } = {}) {
                               </tr>)}
                             </tbody>
                           </table>
-                          <ul className="divide-y divide-line md:hidden">
-                            {shown.map(({ id, row }) => <li key={id} className="space-y-3 p-4">
-                              <p className="font-medium capitalize text-ink">{row ? String(row.name ?? "Unnamed") : <span className="text-muted">Removed recipient</span>}</p>
-                              <dl className="grid grid-cols-3 gap-2 text-sm"><div><dt className="text-muted">Mobile</dt><dd className="font-medium text-ink">{prettyMobile(row?.mobileNumber)}</dd></div><div><dt className="text-muted">City</dt><dd className="font-medium text-ink">{cityOf(row)}</dd></div><div><dt className="text-muted">Birthday</dt><dd className="font-medium text-ink">{shortDate(row?.dateOfBirth)}</dd></div></dl>
-                              {canSend && row && <Button size="sm" variant="secondary" className="w-full" onClick={() => sendToPerson(group, id, String(row.name ?? "Recipient"))}><Gift size={14} /> Send gift</Button>}
-                              <Button size="sm" variant="secondary" className="w-full text-rose-700" disabled={removing === id || !canRemove} onClick={() => setMemberToRemove({ group, id, name: String(row?.name ?? "") })}>Remove</Button>
-                            </li>)}
-                          </ul>
                         </div>}
                 </div>}
               </li>;

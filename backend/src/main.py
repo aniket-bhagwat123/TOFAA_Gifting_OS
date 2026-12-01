@@ -75,7 +75,8 @@ async def request_pipeline(request: Request, call_next: Callable[[Request], Awai
     context = audit.begin()
     stats = telemetry.begin()
     response = await call_next(request)
-    is_write = request.method in audit.WRITE_METHODS and response.status_code < 400
+    # A batch is sent as POST only to carry its list of addresses: it reads, so it is not a change.
+    is_write = request.method in audit.WRITE_METHODS and response.status_code < 400 and request.url.path != f"{settings.API_V1_STR}/batch"
     if is_write:
         # A change may alter who a user is or which clients they reach: forget what was remembered.
         lookups.clear()

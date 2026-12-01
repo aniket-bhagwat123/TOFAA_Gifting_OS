@@ -309,20 +309,20 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
     </Sheet>;
   }
 
-  return <><Sheet open onClose={addingPerson ? ignore : requestClose} locked={!!busy} labelledBy="gr-wizard-title" className="flex max-w-5xl flex-col overflow-hidden !p-0">
-    <header className="flex items-start gap-4 px-6 pb-4 pt-6 sm:px-8">
-      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand"><Gift size={26} /></span>
-      <div className="min-w-0 flex-1"><h2 id="gr-wizard-title" className="text-2xl font-bold text-ink">{editing ? "Edit gift request" : "New gift request"}</h2>
-        <p className="text-sm text-muted">{step === 0 ? "Share a few details. TOFAA will curate thoughtful gift options for you." : "Share more details about the gift. TOFAA will curate the best options for you."}</p></div>
+  return <><Sheet open onClose={addingPerson ? ignore : requestClose} locked={!!busy} labelledBy="gr-wizard-title" className="flex max-w-5xl flex-col overflow-hidden !p-0 max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:rounded-none">
+    <header className="flex items-start gap-3 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:gap-4 sm:px-8 sm:pb-4 sm:pt-6">
+      <span className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand sm:flex"><Gift size={26} /></span>
+      <div className="min-w-0 flex-1"><h2 id="gr-wizard-title" className="text-lg font-bold text-ink sm:text-2xl">{editing ? "Edit gift request" : "New gift request"}</h2>
+        <p className="hidden text-sm text-muted sm:block">{step === 0 ? "Share a few details. TOFAA will curate thoughtful gift options for you." : "Share more details about the gift. TOFAA will curate the best options for you."}</p></div>
       <button type="button" aria-label="Close" onClick={requestClose} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-slate-100 hover:text-ink"><X size={20} /></button>
     </header>
 
     {content ?? <form noValidate onSubmit={(event) => { event.preventDefault(); if (step < 2) next(); else void submit(); }} className="flex min-h-0 flex-1 flex-col">
-      <ol aria-label="Progress" className="grid grid-cols-3 gap-2 border-y border-line/60 px-6 py-4 sm:px-8">
+      <ol aria-label="Progress" className="grid grid-cols-3 gap-2 border-y border-line/60 px-4 py-2.5 sm:px-8 sm:py-4">
         {STEPS.map((item, index) => {
           const complete = index < step;
           return <li key={item.title} aria-current={index === step ? "step" : undefined}>
-            <button type="button" onClick={() => go(index)} className="flex w-full items-center gap-3 text-left">
+            <button type="button" onClick={() => go(index)} className="flex w-full items-center justify-center gap-3 text-left sm:justify-start">
               <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold", complete ? "bg-brand text-white" : index === step ? "bg-brand text-white ring-4 ring-brand/15" : "border border-line bg-white text-muted")}>{complete ? <Check size={17} /> : index + 1}</span>
               <span className="hidden min-w-0 sm:block"><span className={cn("block truncate text-sm font-semibold", index <= step ? "text-ink" : "text-muted")}>{item.title}</span><span className="block truncate text-xs text-muted">{item.hint}</span></span>
             </button>
@@ -330,9 +330,9 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
         })}
       </ol>
 
-      <div className="scroll-clean min-h-0 flex-1 overflow-y-auto px-6 py-6 sm:px-8">
+      <div className="scroll-clean min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-8 sm:py-6">
         {step === 0 && <div className="space-y-5">
-          <h3 className="text-xl font-bold text-ink">1. Basic details</h3>
+          <h3 className="text-base font-bold text-ink sm:text-xl">1. Basic details</h3>
           <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
             <div>
               <span id="gr-recipient" className="mb-1.5 block text-sm font-medium text-ink">Who is it for?<RequiredMark /></span>
@@ -422,7 +422,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
                     {GIFT_STYLES.map((item) => {
                       const on = form.giftStyle === item.value;
                       const Icon = item.value === "PREMIUM" ? Gift : item.value === "THOUGHTFUL" ? Heart : Star;
-                      return <button key={item.value} type="button" role="radio" aria-checked={on} onClick={() => setForm({ giftStyle: on ? "" : item.value })} className={cn("relative flex min-h-[5.5rem] min-w-[6.5rem] flex-col items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition", on ? "border-brand bg-white text-ink ring-2 ring-brand/30" : "border-line bg-white/70 text-ink hover:bg-white")}>
+                      return <button key={item.value} type="button" role="radio" aria-checked={on} onClick={() => setForm({ giftStyle: on ? "" : item.value })} className={cn("relative flex min-h-[5.5rem] sm:min-w-[6.5rem] flex-col items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition", on ? "border-brand bg-white text-ink ring-2 ring-brand/30" : "border-line bg-white/70 text-ink hover:bg-white")}>
                         <span className={cn("absolute right-2 top-2 flex h-4 w-4 items-center justify-center rounded-full border", on ? "border-brand bg-brand text-white" : "border-slate-300")}>{on && <Check size={11} />}</span>
                         <Icon size={22} className="text-brand" />{item.label}
                       </button>;
@@ -494,12 +494,12 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
         </div>}
       </div>
 
-      <footer className="flex flex-col-reverse gap-3 border-t border-line/60 bg-white px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+      <footer className="flex items-center justify-between gap-2 border-t border-line/60 bg-white px-3 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] max-sm:[&_button]:px-3 sm:gap-3 sm:px-8 sm:py-4">
         {step === 0 ? <Button variant="ghost" disabled={!!busy} onClick={requestClose}>Cancel</Button> : <Button variant="secondary" disabled={!!busy} onClick={() => setStep(step - 1)}><ArrowLeft size={17} /> Back</Button>}
-        <div className="flex flex-col-reverse gap-3 sm:flex-row">
+        <div className="flex gap-2 sm:gap-3">
           <Button variant="secondary" disabled={!!busy} onClick={() => void saveDraft()}>{busy === "draft" ? "Saving…" : "Save draft"}</Button>
-          {step < 2 ? <Button type="submit" disabled={!!busy}>{step === 0 ? "Next" : "Continue to Additional Details"} <ArrowRight size={17} /></Button>
-            : <Button type="submit" disabled={!!busy}>{busy === "submit" ? "Submitting…" : "Submit to TOFAA"} <ArrowRight size={17} /></Button>}
+          {step < 2 ? <Button type="submit" disabled={!!busy}>{step === 0 ? "Next" : <><span className="sm:hidden">Next</span><span className="hidden sm:inline">Continue to Additional Details</span></>} <ArrowRight size={17} /></Button>
+            : <Button type="submit" disabled={!!busy}>{busy === "submit" ? "Submitting…" : <>Submit<span className="hidden sm:inline">to TOFAA</span></>} <ArrowRight size={17} /></Button>}
         </div>
       </footer>
     </form>}

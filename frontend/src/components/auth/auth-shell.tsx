@@ -14,7 +14,7 @@ export const Logo = ({ tone = "dark" }: { tone?: "light" | "dark" }) => (
  * Two halves. Left: dark green brand panel with the product art and the promise. Right: the form on a light field.
  *
  * Sizes:
- *  - phones (< 640px): a short green banner (logo, small art, headline) above the form
+ *  - phones (< 640px): no banner; the logo centred above the form
  *  - tablets (640-1023px): a taller banner with the art beside the headline, form below
  *  - laptops and up (>= 1024px): the 50/50 split from the design; type and art scale with the window
  */
@@ -22,7 +22,7 @@ export function AuthShell({ title, subtitle, children, footer }: Props) {
   return (
     <div className="flex min-h-[100dvh] flex-col bg-canvas lg:grid lg:grid-cols-2">
       {/* brand panel */}
-      <aside className="relative overflow-hidden bg-[#0B2B24] text-white">
+      <aside className="relative overflow-hidden bg-[#0B2B24] text-white max-sm:hidden">
         {/* soft light swells, like the reference */}
         <div className="pointer-events-none absolute -right-40 -top-40 h-[34rem] w-[34rem] rounded-full bg-brand/40 blur-3xl" aria-hidden="true" />
         <div className="pointer-events-none absolute -bottom-56 right-[-6rem] h-[30rem] w-[30rem] rounded-full bg-emerald-300/20 blur-3xl" aria-hidden="true" />
@@ -47,11 +47,13 @@ export function AuthShell({ title, subtitle, children, footer }: Props) {
       </aside>
 
       {/* form side */}
-      <main className="relative flex flex-1 items-start justify-center overflow-hidden px-5 py-8 sm:px-10 sm:py-12 lg:items-center lg:py-10">
+      <main className="relative flex flex-1 items-start justify-center overflow-hidden px-5 py-8 max-sm:items-center max-sm:pt-[calc(2rem+env(safe-area-inset-top,0px))] sm:px-10 sm:py-12 lg:items-center lg:py-10">
         <div className="pointer-events-none absolute -right-48 -top-24 h-[36rem] w-[36rem] rounded-full bg-brand-soft/70" aria-hidden="true" />
         <div className="pointer-events-none absolute -bottom-72 -left-24 h-[34rem] w-[60rem] rounded-[50%] bg-brand-soft/50" aria-hidden="true" />
 
         <div className="animate-rise-in relative w-full max-w-[30rem] lg:max-w-[min(36rem,80%)]">
+          {/* Phones have no banner: the name sits centred above the form. */}
+          <div className="mb-10 flex justify-center sm:hidden [&>div]:gap-3 [&>div]:text-3xl [&_span]:h-16 [&_span]:w-16 [&_span]:text-3xl"><Logo /></div>
           <div className="hidden lg:block"><Logo /></div>
           <h1 className="text-[clamp(1.9rem,7vw,2.4rem)] font-extrabold tracking-tight text-ink lg:mt-[clamp(2rem,7vh,4.5rem)] lg:text-[clamp(2.4rem,3.4vw,3.4rem)]">{title}</h1>
           {subtitle && <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-600 lg:mt-3 lg:text-[clamp(15px,1.2vw,18px)]">{subtitle}</p>}

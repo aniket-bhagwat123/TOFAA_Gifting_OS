@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Five numbered steps joined by a line. A finished step shows a tick and can be clicked to go back; the current
- * step is filled green with its label underlined. On phones only the current label shows.
+ * step is filled green with its label underlined. On phones one line under the circles names the current step.
  */
 export function WizardStepper({ steps, current, reached, onGo }: {
   steps: ReadonlyArray<{ key: string; label: string }>; current: number; reached: number; onGo: (step: number) => void;
@@ -21,7 +21,7 @@ export function WizardStepper({ steps, current, reached, onGo }: {
               active ? "border-brand bg-brand text-white shadow-sm" : done ? "border-brand bg-brand text-white" : open ? "border-brand/50 bg-white text-brand" : "border-slate-300 bg-white text-slate-500")}>
               {done ? <Check size={18} strokeWidth={2.5} /> : index + 1}
             </span>
-            <span className={cn("max-w-full truncate px-1 pb-2 text-xs font-medium sm:text-sm", active ? "border-b-2 border-brand font-semibold text-brand" : "border-b-2 border-transparent text-slate-500", !active && "hidden sm:block")}>{step.label}</span>
+            <span className={cn("max-w-full truncate px-1 pb-2 text-xs font-medium sm:block sm:text-sm", "hidden", active ? "border-b-2 border-brand font-semibold text-brand" : "border-b-2 border-transparent text-slate-500")}>{step.label}</span>
           </button>
         </li>;
       })}

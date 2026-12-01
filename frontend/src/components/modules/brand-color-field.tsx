@@ -160,7 +160,7 @@ export function BrandColorField({ logo, savedLogoUrl, pickFromSaved, value, onCh
       </div>
 
       <p className="text-xs text-muted">
-        {found.length ? "All colours from the logo. Use the + ball for any other colour." : logo || savedLogoUrl ? "No colours found in this logo (black, white or grey). Use the + ball." : "Upload a logo to see its colours, or use the + ball."}
+        {found.length ? "All colours from the logo. Use the + ball for any other colour." : logo || savedLogoUrl ? "No colours found in this logo (white or light grey). Use the + ball." : "Upload a logo to see its colours, or use the + ball."}
         {applied !== value.toUpperCase() && " Very light colours are deepened a little so button text stays readable."}
       </p>
     </div>

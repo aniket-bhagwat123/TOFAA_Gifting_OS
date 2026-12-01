@@ -262,9 +262,9 @@ export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onCl
     <Sheet open={confirmCancel} zIndex="z-[90]" labelledBy="discard-title" className="max-w-md" onClose={() => setConfirmCancel(false)}>
       <h2 id="discard-title" className="text-[17px] font-semibold text-ink">Close without saving?</h2>
       <p className="mt-2 text-sm text-muted">Your entries are kept as a draft on this device, so you can continue later from Add Recipient.</p>
-      <div className="mt-6 flex items-center justify-between gap-3">
+      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Button variant="secondary" className="shrink-0" onClick={() => setConfirmCancel(false)}>Keep editing</Button>
-        <div className="flex shrink-0 gap-3">
+        <div className="flex shrink-0 flex-col-reverse gap-3 sm:flex-row">
           <Button variant="secondary" className="shrink-0 text-rose-700 hover:bg-rose-50" onClick={() => { clearDraft(key); setConfirmCancel(false); onClose(); }}>Discard draft</Button>
           <Button className="shrink-0 whitespace-nowrap" onClick={() => { storeDraft(key, data, step); setConfirmCancel(false); onClose(); }}>Keep draft & close</Button>
         </div>

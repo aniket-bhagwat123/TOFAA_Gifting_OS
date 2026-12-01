@@ -30,8 +30,8 @@ export function Sheet({ open, onClose, labelledBy, children, className, locked =
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   if (!open || !mounted) return null;
-  return createPortal(<div className={cn("fixed inset-0 flex items-center justify-center bg-slate-900/40 p-4 animate-fade-in sm:p-6", zIndex)} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !locked) onClose(); }}>
-    <section role="dialog" aria-modal="true" aria-labelledby={labelledBy} className={cn("scroll-clean max-h-[90vh] w-full overflow-y-auto overscroll-contain rounded-3xl bg-white p-5 shadow-sheet animate-sheet-in sm:p-6", className ?? "max-w-[30rem]")}>
+  return createPortal(<div className={cn("fixed inset-0 flex items-end justify-center bg-slate-900/40 animate-fade-in sm:items-center sm:p-6", zIndex)} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !locked) onClose(); }}>
+    <section role="dialog" aria-modal="true" aria-labelledby={labelledBy} className={cn("scroll-clean max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-sheet animate-sheet-in sm:max-h-[90vh] sm:rounded-3xl sm:p-6", className ?? "max-w-[30rem]", "max-sm:max-w-none")}>
       {children}
     </section>
   </div>, document.body);

@@ -26,21 +26,21 @@ export function FormPanel({ open, onClose, title, description, icon, width = "md
   stepper?: ReactNode; children: ReactNode;
 }) {
   const titleId = useId();
-  const defaultFooter = submitLabel && <div className="flex gap-3">
+  const defaultFooter = submitLabel && <div className="flex gap-3 max-sm:[&>button]:min-h-12">
     <Button type="button" variant="secondary" className="flex-1" disabled={locked} onClick={onClose}>{cancelLabel}</Button>
     <Button type="submit" className="flex-1" disabled={locked}>{locked ? savingLabel : submitLabel}</Button>
   </div>;
   const body = <>
-    <header className="flex items-center gap-3.5 border-b border-slate-100 bg-gradient-to-r from-brand-soft to-white px-5 py-4">
-      {icon && <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand ring-1 ring-brand/20">{icon}</span>}
+    <header className="flex items-center gap-2 border-b border-slate-100 bg-gradient-to-r from-brand-soft to-white px-3 py-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:gap-3.5 sm:px-5 sm:py-4">
+      {icon && <span aria-hidden className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-2xl sm:flex bg-brand-soft text-brand ring-1 ring-brand/20">{icon}</span>}
       <div className="min-w-0 flex-1"><h2 id={titleId} className="text-base font-semibold leading-tight tracking-tight text-slate-900">{title}</h2>{description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}</div>
-      <button type="button" aria-label="Close" disabled={locked} onClick={onClose} className="press shrink-0 rounded-full p-2 text-slate-400 hover:bg-white/80 hover:text-slate-700 disabled:opacity-50"><X size={20} /></button>
+      <button type="button" aria-label="Close" disabled={locked} onClick={onClose} className="press shrink-0 rounded-full p-2 text-slate-600 max-sm:order-first sm:text-slate-400 hover:bg-white/80 hover:text-slate-700 disabled:opacity-50"><X size={20} /></button>
     </header>
-    {stepper && <div className="border-y border-line/70 px-5 py-3 sm:px-6">{stepper}</div>}
-    <div className={cn("scroll-clean min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4 pt-5", stepper && "pt-4")}>{children}</div>
-    {(footer ?? defaultFooter) && <footer className="border-t border-slate-100 bg-white px-5 py-4">{footer ?? defaultFooter}</footer>}
+    {stepper && <div className="border-y border-line/70 px-3 py-3 sm:px-6">{stepper}</div>}
+    <div className={cn("scroll-clean min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-6 pt-4 sm:px-5 sm:pb-4 sm:pt-5", stepper && "pt-4")}>{children}</div>
+    {(footer ?? defaultFooter) && <footer className="border-t border-slate-100 bg-white px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-5 sm:py-4">{footer ?? defaultFooter}</footer>}
   </>;
-  return <SidePanel zIndex={zIndex} open={open} onClose={onClose} labelledBy={titleId} locked={locked} className={cn(WIDTHS[width], "flex flex-col overflow-hidden p-0 sm:p-0")}>
+  return <SidePanel zIndex={zIndex} open={open} onClose={onClose} labelledBy={titleId} locked={locked} className={cn(WIDTHS[width], "flex flex-col overflow-hidden p-0 sm:p-0 max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:max-w-none max-sm:rounded-none")}>
     {onSubmit ? <form noValidate onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">{body}</form> : <div className="flex min-h-0 flex-1 flex-col">{body}</div>}
   </SidePanel>;
 }

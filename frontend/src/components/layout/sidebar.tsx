@@ -11,13 +11,13 @@ import { Home, Building2, Users, CalendarDays, ClipboardList, Gift, Wallet, Cale
 
 type Role = PlatformRole;
 
-interface NavItem { label: string; href: string; icon: typeof Home; roles: Role[]; /** Extra paths that highlight this item. */ also?: string[] }
+export interface NavItem { label: string; href: string; icon: typeof Home; roles: Role[]; /** Extra paths that highlight this item. */ also?: string[] }
 
 const item = (key: string, label: string, icon: typeof Home, also?: string[]): NavItem => ({ label, href: `/${key}`, icon, roles: moduleConfig[key].roles, also });
 
 // Who can see what comes from each module's `roles` in module-config — one source of truth.
 // "Users" (team-users) hidden from nav — backend module still active
-const NAV: NavItem[] = [
+export const NAV: NavItem[] = [
   { label: "Home", href: "/home", icon: Home, roles: ["CLIENT", "TOFAA_TEAM", "SUPER_ADMIN"] },
   item("occasions", "Gift Calendar", CalendarDays),
   item("gift-ideas", "Gift Ideas", Lightbulb),
@@ -35,18 +35,21 @@ const NAV: NavItem[] = [
 function Brand({ branding, collapsed }: { branding?: ClientBranding | null; collapsed?: boolean }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [branding?.logoUrl]);
+  // Switched off for a client: their name is neither written in the menu nor shown on hover.
+  const showName = branding?.showSidebarName !== false;
+  const hoverName = showName ? branding?.name : undefined;
   // In the full menu a client's logo is shown large and whole, with the company name under it.
-  if (branding?.logoUrl && !broken && !collapsed) return <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5 py-3" title={branding.name}>
+  if (branding?.logoUrl && !broken && !collapsed) return <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5 py-3" title={hoverName}>
     {/* eslint-disable-next-line @next/next/no-img-element -- the client's uploaded logo */}
     <img src={branding.logoUrl} alt={`${branding.name} logo`} onError={() => setBroken(true)} className="h-24 w-full object-contain" />
-    <span className="w-full break-words text-center text-xs font-bold leading-tight text-slate-900">{branding.name}</span>
+    {showName && <span className="w-full break-words text-center text-xs font-bold leading-tight text-slate-900 capitalize">{branding.name}</span>}
   </div>;
-  return <div className="flex min-w-0 items-center gap-2.5 overflow-hidden" title={branding?.name}>
+  return <div className="flex min-w-0 items-center gap-2.5 overflow-hidden" title={hoverName}>
     {branding?.logoUrl && !broken
       // eslint-disable-next-line @next/next/no-img-element -- the client's uploaded logo
       ? <img src={branding.logoUrl} alt={`${branding.name} logo`} onError={() => setBroken(true)} className="h-9 w-9 shrink-0 rounded-xl border border-slate-200 bg-white object-contain" />
       : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-sm font-bold text-white">{branding ? shortName(branding.name) : "T"}</span>}
-    {!collapsed && (branding
+    {!collapsed && showName && (branding
       // A company name is shown in full: smaller, and on a second (or third) line when it is long.
       ? <span className="line-clamp-3 min-w-0 break-words pr-2 text-xs font-bold leading-tight text-slate-900">{branding.name}</span>
       : <span className="truncate text-base font-bold tracking-tight text-slate-900">TOFAA Gifting</span>)}
@@ -112,8 +115,8 @@ export function Sidebar({ mobileOpen = false, onClose = () => {}, branding, coll
     </aside>
     {mobileOpen && <div className="fixed inset-0 z-[60] lg:hidden" role="presentation">
       <div className="absolute inset-0 bg-slate-900/40 animate-fade-in" onClick={onClose} />
-      <aside role="dialog" aria-modal="true" aria-label="Menu" className="absolute inset-y-0 left-0 flex w-60 max-w-[85vw] flex-col bg-white shadow-float animate-drawer-in">
-        <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 px-4"><Brand branding={branding} /><button onClick={onClose} aria-label="Close menu" className="press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X size={20} /></button></div>
+      <aside role="dialog" aria-modal="true" aria-label="Menu" className="absolute inset-y-0 left-0 flex w-full flex-col bg-white sm:w-72 sm:rounded-r-3xl pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-float animate-drawer-in">
+        <div className={cn("flex min-h-14 shrink-0 items-center justify-between gap-2 px-4", branding?.logoUrl && "max-sm:pl-[3.75rem]")}><Brand branding={branding} /><button onClick={onClose} aria-label="Close menu" className="press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X size={20} /></button></div>
         <NavList onNavigate={onClose} />
         {branding && <Footer />}
       </aside>

@@ -22,6 +22,10 @@ logger = logging.getLogger(__name__)
 
 COLOR_NOT_READY = "The brand colour could not be saved, so nothing was changed. An admin needs to apply the database migration 20261204100000_tenant_brand_color.sql, then try again."
 
+SIDEBAR_NAME_NOT_READY = "The side menu name setting could not be saved, so nothing was changed. An admin needs to apply the database migration 20261206100000_tenant_sidebar_name.sql, then try again."
+# Newer tenant columns a database may not have yet, with the migration that adds each.
+OPTIONAL_COLUMNS = {"brand_color": "20261204100000_tenant_brand_color.sql", "show_sidebar_name": "20261206100000_tenant_sidebar_name.sql"}
+
 
 PURGE_REFUSALS = {
     "tenant_has_orders": "This client can't be deleted because it has confirmed gift requests, gifts or credit payments.",
@@ -47,18 +51,22 @@ class TenantService:
         color = values.pop("brand_color", None)
         if color:
             values["brand_color"] = color.upper()
+        if values.get("show_sidebar_name"):
+            values.pop("show_sidebar_name")  # shown is the database's default
         # Ready to use straight away: a tenant that stays PENDING_SETUP cannot log anyone in.
         values["status"] = TenantStatus.ACTIVE.value
         try:
-            try:
-                result = self.database.table("tenants").insert(values).execute()
-            except Exception as exc:
-                if "brand_color" not in values or "brand_color" not in str(exc):
-                    raise
-                # Before migration 20261204100000_tenant_brand_color.sql the client is still created, without a colour.
-                logger.warning("tenants.brand_color is missing: apply migration 20261204100000_tenant_brand_color.sql")
-                values.pop("brand_color")
-                result = self.database.table("tenants").insert(values).execute()
+            while True:
+                try:
+                    result = self.database.table("tenants").insert(values).execute()
+                    break
+                except Exception as exc:
+                    column = next((name for name in OPTIONAL_COLUMNS if name in values and name in str(exc)), None)
+                    if not column:
+                        raise
+                    # Before that column's migration the client is still created, without the setting.
+                    logger.warning("tenants.%s is missing: apply migration %s", column, OPTIONAL_COLUMNS[column])
+                    values.pop(column)
         except Exception as exc:
             logger.exception("Tenant creation failed")
             raise HTTPException(status_code=409, detail="Tenant could not be created.") from exc
@@ -141,6 +149,8 @@ class TenantService:
         except Exception as exc:
             if "brand_color" in values and "brand_color" in str(exc):
                 raise HTTPException(status_code=503, detail=COLOR_NOT_READY) from exc
+            if "show_sidebar_name" in values and "show_sidebar_name" in str(exc):
+                raise HTTPException(status_code=503, detail=SIDEBAR_NAME_NOT_READY) from exc
             raise
         if not result.data:
             raise HTTPException(status_code=404, detail="Tenant not found.")
@@ -192,7 +202,8 @@ class TenantService:
         rows = self.database.table("tenants").select("*").eq("id", actor.tenant_id).limit(1).execute().data
         if not rows:
             return None
-        return {"name": rows[0]["name"], "logoUrl": rows[0].get("logo_url"), "brandColor": rows[0].get("brand_color")}
+        return {"name": rows[0]["name"], "logoUrl": rows[0].get("logo_url"), "brandColor": rows[0].get("brand_color"),
+                "showSidebarName": rows[0].get("show_sidebar_name") is not False}
 
     def visible_tenant_ids(self, actor: UserProfileResponse) -> list[str] | None:
         """Client tenants the actor may work on; ``None`` means all of them."""

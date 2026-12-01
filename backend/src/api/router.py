@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 
 from src.modules.auth.dependencies import CurrentUserDep
+from src.modules.batch.router import router as batch_router
 from src.modules.auth.schemas import UserProfileResponse
 from src.modules.auth.rbac import Role
 from src.modules.auth.router import router as auth_router
@@ -43,6 +44,8 @@ api_router.include_router(crm_planning_router)
 api_router.include_router(crm_clients_router)
 api_router.include_router(crm_modules_router)
 api_router.include_router(gift_ideas_router)
+# Several reads in one call ("All clients"). Outside the tenant guard: each read inside it is checked on its own.
+api_router.include_router(batch_router)
 
 # Everything else validates the tenant ID on every request.
 tenant_scoped = [Depends(enforce_tenant_scope)]

@@ -131,6 +131,9 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const countOf = (key: StatusKey) => (key === "ALL" ? counts?.total : key === "UPCOMING" ? undefined : counts?.byStatus[key]) ?? 0;
+  // With no requests at all the empty card holds the one "New request" button; the top one appears once there is data.
+  // (The Upcoming tab has no such card, so it keeps the top button.)
+  const showTopNew = canCreate && (status === "UPCOMING" || (counts?.total ?? 0) > 0);
   const pageNumbers = Array.from({ length: pages }, (_, index) => index + 1).filter((number) => number === 1 || number === pages || Math.abs(number - page) <= 1);
   const from = total ? (page - 1) * PAGE_SIZE + 1 : 0;
   const statusOptions = [{ value: "ALL", label: "All statuses" }, ...STATUS_ORDER.map((key) => ({ value: key, label: STATUS_META[key].label }))];
@@ -141,8 +144,8 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0 flex-1">{tabBar}</div>
-      {canCreate && <Button onClick={() => setWizard({})}><Plus size={16} /> New request</Button>}
+      <div className="min-w-0 flex-1 max-sm:basis-full">{tabBar}</div>
+      {showTopNew && <Button className="max-sm:w-full" onClick={() => setWizard({})}><Plus size={16} /> New request</Button>}
     </div>
 
     <div className="grid items-start gap-6">
@@ -155,6 +158,7 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by recipient, occasion or request ID…" aria-label="Search gift requests" className={cn(control, "w-full pl-9")} />
             </div>
+            <div className="chip-row w-full sm:contents">
             <FilterMenu icon={<CalendarIcon size={16} />} label="Any date" value={dateKey} options={DATE_OPTIONS} onChange={(value) => { setDateKey(value as DateKey); setPage(1); }} />
             {dateKey === "CUSTOM" && <div className="flex items-center gap-2 text-sm">
               <input type="date" aria-label="From date" value={customFrom} max={customTo || undefined} onChange={(event) => { setCustomFrom(event.target.value); setPage(1); }} className={control} />
@@ -164,11 +168,12 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
             <FilterMenu icon={<Users size={16} />} label="Any recipient" searchable width="w-72" value={recipientId} options={[{ value: "", label: "Any recipient" }, ...recipients]} onChange={(value) => { setRecipientId(value); setPage(1); }} />
             <FilterMenu icon={<ListFilter size={16} />} label="Any status" value={status === "ALL" ? "" : status} options={[{ value: "", label: "Any status" }, ...statusOptions.slice(1)]} onChange={(value) => { setStatus((value || "ALL") as StatusKey); setPage(1); }} />
             <Button variant="ghost" className="min-h-9 px-3 text-sm" onClick={reset} disabled={!filtered}>Reset</Button>
+            </div>
           </div>
 
           {error && <div role="alert" className="mx-4 mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">We couldn't load your requests. {error}</div>}
           <HoverScrollX>
-            <table className={cn(table.root, "min-w-[62rem]")}>
+            <table className={cn(table.root, "min-w-[56rem] md:min-w-[62rem]")}>
               <thead className={table.head}><tr className={table.headRow}>
                 {["Request", "Recipient", "Occasion", "Requested by", "Budget", "Status", "Actions"].map((heading, index) => <th key={heading} scope="col" className={cn(table.th, index === 6 && "text-right")}>{heading}</th>)}
               </tr></thead>

@@ -61,6 +61,7 @@ class TenantCreate(BaseModel):
     email_domain: str | None = Field(default=None, max_length=253)
     users: list[TenantUserCreate] = Field(default_factory=list, description="Users to create under this tenant.")
     brand_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    show_sidebar_name: bool = Field(default=True, description="Show the client's name in their team's side menu.")
 
     @field_validator("tenant_type")
     @classmethod
@@ -86,16 +87,19 @@ class TenantUpdate(BaseModel):
         description="IDs of existing users to deactivate.",
     )
     brand_color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    show_sidebar_name: bool | None = None
 
     @model_validator(mode="after")
     def require_a_change(self) -> "TenantUpdate":
-        scalar_fields = {"name", "legal_name", "gstin", "email_domain", "brand_color"}
+        scalar_fields = {"name", "legal_name", "gstin", "email_domain", "brand_color", "show_sidebar_name"}
         has_scalar = bool(self.model_fields_set & scalar_fields)
         has_user_changes = bool(self.users) or bool(self.deactivate_user_ids)
         if not has_scalar and not has_user_changes:
             raise ValueError("At least one field must be provided.")
         if "name" in self.model_fields_set and self.name is None:
             raise ValueError("Tenant name cannot be null.")
+        if "show_sidebar_name" in self.model_fields_set and self.show_sidebar_name is None:
+            raise ValueError("showSidebarName must be true or false.")
         return self
 
 
@@ -110,6 +114,7 @@ class TenantRead(BaseModel):
     email_domain: str | None = None
     logo_url: str | None = None
     brand_color: str | None = None
+    show_sidebar_name: bool = True
     status: TenantStatus
     created_at: str
     updated_at: str

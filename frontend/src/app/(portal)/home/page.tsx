@@ -50,14 +50,17 @@ export default function DashboardPage() {
   const role = (user?.platformRole ?? "CLIENT") as Role;
   const isClient = role === "CLIENT";
   const statKeys = statsForRole[role];
+  // Staff: wait until the client being viewed is chosen, so nothing is fetched once before it and again after.
+  const clientList = (modules.tenantOptions?.data as { items?: unknown[] } | undefined)?.items;
+  const choosing = !isClient && !selectedTenantId && clientList?.length !== 0;
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || choosing) return;
     for (const key of statKeys) {
       try { void dispatch(loadModule({ key, endpoint: moduleConfig[key].endpoint(user, selectedTenantId), params: { page: 1, limit: 5 } })); }
       catch { /* tenant scoped cards are left out when no client is chosen */ }
     }
-  }, [dispatch, user, role, selectedTenantId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dispatch, user, role, selectedTenantId, choosing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One request for the calendar, the People cards and the action list; the server loads them side by side.
   const overview = useAsync(tenantId ? () => dashboardService.overview(tenantId, `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`) : null, `overview|${tenantId}`);
@@ -85,16 +88,16 @@ export default function DashboardPage() {
   const actions = isClient ? clientActions : staffActions[role].map((a, i) => ({ ...a, primary: i === 0 }));
 
   return <div className="space-y-3">
-    <InsightBanner tenantId={tenantId} />
+    {!choosing && <InsightBanner tenantId={tenantId} />}
 
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-lg font-semibold text-ink sm:text-xl">{greeting()}{firstName ? `, ${firstName}` : ""}! <span aria-hidden>👋</span></h2>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-3 max-sm:grid max-sm:w-full max-sm:auto-cols-fr max-sm:grid-flow-col max-sm:gap-2 max-sm:[&>a]:min-h-11 max-sm:[&>a]:justify-center max-sm:[&>a]:gap-1 max-sm:[&>a]:px-1 max-sm:[&>a]:text-center">
         {actions.map((action) => <Link key={action.href} href={action.href} className={actionClass(!!action.primary)}><Plus size={16} />{action.title}</Link>)}
       </div>
     </div>
 
-    {stats.length > 0 && <section aria-label="Overview" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    {stats.length > 0 && <section aria-label="Overview" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       {stats.map((item) => {
         const Icon = item.icon;
         return <Link key={item.key} href={`/${item.key}`} className="press block"><Card className="h-full p-4 transition hover:shadow-float">

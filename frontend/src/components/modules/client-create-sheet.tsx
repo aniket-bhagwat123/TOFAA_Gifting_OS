@@ -153,12 +153,16 @@ export function ClientCreateSheet({
   const hasColor = isHex(editClient?.brandColor);
   const savedColor = isHex(editClient?.brandColor) ? editClient.brandColor.toUpperCase() : DEFAULT_COLOR;
   const [color, setColor] = useState(DEFAULT_COLOR);
+  // Ticked unless this client was saved with it off.
+  const savedShowName = editClient?.showSidebarName !== false;
+  const [showName, setShowName] = useState(true);
   useEffect(() => { if (!open) { setLogoFile(null); setLogoPreview(null); } }, [open]);
 
   // When the sheet opens, populate client fields and load existing users (edit mode)
   useEffect(() => {
     if (!open) return;
     setColor(savedColor);
+    setShowName(savedShowName);
 
     if (isEdit && editClient) {
       setClient({
@@ -268,6 +272,7 @@ export function ClientCreateSheet({
 
         patchBody.deactivateUserIds = removedServerIds;
         patchBody.brandColor = color; // what the preview shows is what gets saved
+        if (showName !== savedShowName) patchBody.showSidebarName = showName;
 
         const patched = await mutateModule("patch", `/tenants/${tenantId}`, patchBody) as Record<string, unknown>;
 
@@ -302,10 +307,13 @@ export function ClientCreateSheet({
         if (client.gstin.trim()) body.gstin = client.gstin.trim();
         if (client.emailDomain.trim()) body.emailDomain = client.emailDomain.trim();
         body.brandColor = color;
+        body.showSidebarName = showName;
 
         const created = await mutateModule("post", "/tenants", body) as Record<string, unknown>;
         const newTenantId = String(created?.id ?? "");
         if (!created?.brandColor) toast.warning("The brand colour could not be saved. An admin needs to apply the database migration 20261204100000_tenant_brand_color.sql.", { duration: 10000 });
+
+        if (!showName && created?.showSidebarName !== false) toast.warning("The side menu name setting could not be saved. An admin needs to apply the database migration 20261206100000_tenant_sidebar_name.sql.", { duration: 10000 });
 
         // Upload logo if one was selected
         if (logoFile && newTenantId) {
@@ -419,6 +427,10 @@ export function ClientCreateSheet({
             </div>
           )}
         </div>
+        <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-slate-50/60 px-3 py-2.5">
+          <input type="checkbox" checked={showName} onChange={(e) => setShowName(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-brand" />
+          <span><span className="block text-sm font-medium text-ink">Show client name in sidebar</span><span className="block text-xs text-muted">The name under the logo, seen by this client's team after signing in.</span></span>
+        </label>
         <div className="grid gap-4 sm:grid-cols-2">
           {!isEdit && (
             <div className="space-y-1.5 sm:col-span-2">
@@ -566,7 +578,6 @@ export function ClientCreateSheet({
       </FormSection>
 
       {isEdit && <CrmAccountSection number={3} tenantId={String(editClient?.id ?? "")} />}
-
       <FormSection number={isEdit ? 4 : 3} title="Brand colour" hint="This client's team sees it, with the logo, after signing in.">
         {open && <BrandColorField logo={logoFile} savedLogoUrl={isEdit ? logoUrl : null} pickFromSaved={!hasColor} value={color} onChange={setColor} />}
       </FormSection>

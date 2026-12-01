@@ -323,21 +323,13 @@ export function ModuleList({ moduleKey }: { moduleKey: string }) {
       {typeof endpoint === "string" && entry?.error && <div role="alert" className="m-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><span>We couldn't load this just now. {entry.error}</span><Button size="sm" variant="secondary" onClick={load}>Try again</Button></div>}
       {typeof endpoint !== "string" && <div role="alert" className="m-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{endpoint}</div>}
       {columns.length ? <>
-        <HoverScrollX wrapperClassName="hidden md:block"><table className={table.root}>
+        <HoverScrollX><table className={table.root}>
           <thead className={table.head}><tr className={table.headRow}>{columns.map((col) => <th key={col} className={table.th}>{labelOf(col)}</th>)}{hasActions && <th className={cn(table.th, "text-right")}>Actions</th>}</tr></thead>
           <tbody>
             {loadingFirst ? Array.from({ length: 5 }).map((_, i) => <tr key={i} className={table.rowCompact}>{columns.map((col) => <td key={col} className={table.td}><div className="h-4 w-24 animate-pulse rounded bg-slate-100" /></td>)}</tr>)
               : filteredRows.map((row, i) => <tr key={String(row.id || i)} className={table.row}>{columns.map((col, index) => <td key={col} className={`${table.td} ${index === 0 ? "font-semibold text-ink" : "text-slate-600"} ${col.toLowerCase().endsWith("name") ? "capitalize" : ""}`}>{index === 0 && pictureOf(row) ? <span className="flex items-center gap-3"><Avatar name={String(row[col] ?? "")} src={pictureOf(row)?.url} shape={moduleKey === "clients" ? "square" : "circle"} className="h-9 w-9 text-xs" />{renderCell(col, row[col])}</span> : renderCell(col, row[col])}</td>)}{hasActions && <td className={table.td}><div className="flex flex-wrap justify-end gap-1.5">{rowButtons(row)}</div></td>}</tr>)}
           </tbody>
         </table></HoverScrollX>
-        <ul className="divide-y divide-line/70 md:hidden">
-          {loadingFirst ? Array.from({ length: 3 }).map((_, i) => <li key={i} className="space-y-3 p-5"><div className="h-5 w-40 animate-pulse rounded bg-slate-100" /><div className="h-4 w-56 animate-pulse rounded bg-slate-100" /></li>)
-            : filteredRows.map((row, i) => <li key={String(row.id || i)} className="space-y-3 p-5">
-              <p className="text-base font-semibold text-ink">{renderCell(columns[0], row[columns[0]])}</p>
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm">{columns.slice(1).map((col) => <div key={col} className="min-w-0"><dt className="text-muted">{labelOf(col)}</dt><dd className="mt-0.5 break-words font-medium text-ink">{renderCell(col, row[col])}</dd></div>)}</dl>
-              {hasActions && <div className="flex flex-wrap gap-2 pt-1">{rowButtons(row)}</div>}
-            </li>)}
-        </ul>
         {!loadingFirst && !filteredRows.length && emptyState}
       </> : <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">{filteredRows.length ? filteredRows.flatMap((row) => Object.entries(row)).filter(([, value]) => typeof value !== "object" || value === null).map(([key, value]) => <div key={key} className="rounded-2xl border border-line/70 p-4"><p className="text-sm text-muted">{labelOf(key)}</p><p className="mt-1 break-words text-base font-semibold text-ink">{renderCell(key, value)}</p></div>) : <p className="col-span-full py-10 text-center text-sm text-muted">{entry?.status === "loading" ? "Loading…" : "Nothing to show yet."}</p>}</div>}
       {isList && totalPages > 1 && <div className={cn(table.footer, "flex-nowrap")}><p className="hidden text-sm text-muted sm:block">{total} in total</p><div className="flex w-full items-center justify-between gap-2 sm:w-auto"><Button variant="secondary" size="sm" disabled={page <= 1 || entry?.status === "loading"} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} /> Previous</Button><span className="px-2 text-sm text-muted">Page {page} of {totalPages}</span><Button variant="secondary" size="sm" disabled={page >= totalPages || entry?.status === "loading"} onClick={() => setPage((value) => value + 1)}>Next <ChevronRight size={16} /></Button></div></div>}

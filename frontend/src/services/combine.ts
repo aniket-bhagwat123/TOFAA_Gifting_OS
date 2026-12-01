@@ -58,10 +58,23 @@ function joinLists(parts: { answer: Answer; value: unknown[] }[], path: string, 
   return out;
 }
 
+/** Credit usage has one row per kind of use for each client: the rows of one kind become one, with their amounts added. */
+function addUpUsage(lists: unknown[][]): Row[] {
+  const totals = new Map<string, Row>();
+  for (const row of lists.flat() as Row[]) {
+    const kind = String(row.sourceType);
+    const sum = totals.get(kind);
+    totals.set(kind, sum ? { ...sum, creditsUsed: Number(sum.creditsUsed) + Number(row.creditsUsed), entryCount: Number(sum.entryCount) + Number(row.entryCount) } : row);
+  }
+  return [...totals.values()].sort((a, b) => Number(b.creditsUsed) - Number(a.creditsUsed));
+}
+
 function join(parts: { answer: Answer; value: unknown }[], key: string, path: string, query: Query): unknown {
   const found = parts.filter((p) => p.value !== null && p.value !== undefined);
   if (!found.length) return parts[0]?.value ?? null;
   if (found.every((p) => Array.isArray(p.value))) {
+    // Added from the untouched lists: two clients with identical rows must both count.
+    if (key === "groups" && path.endsWith("/credits/usage")) return addUpUsage(found.map((p) => p.value as unknown[]));
     const list = joinLists(found as { answer: Answer; value: unknown[] }[], path, query);
     // Short "next people" lists stay as short as one client's.
     if (PEOPLE_LISTS.includes(key)) return list.slice(0, Math.max(5, ...found.map((p) => (p.value as unknown[]).length)));

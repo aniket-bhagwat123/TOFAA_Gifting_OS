@@ -22,8 +22,7 @@ body {
 h1, h2 { font-optical-sizing: auto; }
 h1 { letter-spacing: -0.022em; line-height: 1.1; }
 h2 { letter-spacing: -0.015em; line-height: 1.2; }
-/* Controls take their size from their own classes (16px on phones only, so iOS does not zoom on focus). */
-@media (max-width: 639px) { input, textarea, select { font-size: 16px; } }
+/* Controls take their size from their own classes (iPhones get 16px below, so they do not zoom on focus). */
 button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
 ::selection { background: rgb(var(--brand) / 0.2); }
 
@@ -86,3 +85,36 @@ button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
 .animate-float-slow { animation: float 11s ease-in-out infinite reverse; }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { .animate-float, .animate-float-slow { animation: none !important; } }
+
+/* ---------- Phones: an Android-app feel ---------- */
+:root { --bottom-nav: calc(4rem + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 639px) {
+  /* Everything is in rem, so text, spacing and controls scale with the screen width. */
+  html { font-size: clamp(13.5px, 3.7vw, 15px); }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), select { min-height: 2.6rem; }
+  input[type="checkbox"], input[type="radio"] { width: 1.1rem; height: 1.1rem; }
+  /* A single line of filters that is swiped sideways, in place of stacked full-width boxes. */
+  .chip-row { display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 0.5rem; overflow-x: auto; scrollbar-width: none; }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip-row > * { flex: none; }
+  /* Dialogs rise from the bottom edge. */
+  .animate-sheet-in { animation-name: sheet-up; animation-duration: 300ms; }
+}
+/* iPhone and iPad zoom into any field smaller than 16px. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 639px) { input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; } }
+}
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@media (max-width: 639px) and (prefers-reduced-motion: reduce) { .animate-sheet-in { animation-name: fade-in; } }
+@media (max-width: 1023px) {
+  /* The bottom bar steps aside while someone is typing, so the keyboard leaves room for the form. */
+  body:has(input:not([type="checkbox"]):not([type="radio"]):focus, textarea:focus) .bottom-nav { display: none; }
+}
+@media (max-width: 767px) {
+  /* One table design for every module: compact rows, and the whole table swipes sideways. */
+  .m-table th, .m-table td { padding: 0.5rem 0.75rem; }
+  .m-table th { white-space: nowrap; font-size: 0.6875rem; }
+  .m-table td, .m-table td :is(p, span, a, button) { font-size: 0.8125rem; }
+  .m-table td .text-xs, .m-table td.text-xs { font-size: 0.75rem; }
+  .m-table tbody tr { height: 3.25rem; }
+}

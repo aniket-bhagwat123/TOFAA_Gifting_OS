@@ -249,12 +249,12 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
     {/* Tabs and quick filters row */}
     <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <PeopleTabs active="recipients" counts={{ recipients: summary?.active, groups: groups.length }} className="w-fit shrink-0" />
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="chip-row flex flex-wrap items-center justify-end gap-2 max-sm:w-full">
       <FilterMenu triggerClassName="sm:min-w-0 sm:shrink-0" icon={<Heart size={16} />} label="Relationship" value={filters.relationship} options={[{ value: "", label: "Relationship" }, ...RELATIONSHIPS.filter((r) => !summary || summary.relationships.includes(r.value) || r.value === filters.relationship).map((r) => ({ value: r.value, label: r.label }))]} onChange={(value) => setFilter({ relationship: value })} />
       <FilterMenu triggerClassName="sm:min-w-0 sm:shrink-0" icon={<MapPin size={16} />} label="City" searchable value={filters.city} options={[{ value: "", label: "City" }, ...(summary?.cities ?? []).map((c) => ({ value: c, label: c }))]} onChange={(value) => setFilter({ city: value })} />
       <Button variant="secondary" className="shrink-0" onClick={() => setImportOpen(true)} disabled={!ready}><Upload size={16} /> Import</Button>
       <FormatMenu disabled={!ready || busy} onPick={(format) => void exportAs(format, true)} className="press inline-flex min-h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-line bg-white px-3.5 text-sm font-medium text-ink hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"><Download size={16} /> Export</FormatMenu>
-      <Button className="shrink-0 whitespace-nowrap" disabled={!ready} onClick={() => setCreateOpen(true)}><Plus size={16} /> Add Recipient</Button>
+      <Button className="shrink-0 whitespace-nowrap max-sm:order-first" disabled={!ready} onClick={() => setCreateOpen(true)}><Plus size={16} /> Add Recipient</Button>
       </div>
     </div>
 
@@ -265,11 +265,13 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
       <section aria-label="Recipients list" className="min-w-0 space-y-3">
         {/* More filters */}
         <div className={cn(card, "flex flex-wrap items-center gap-2 px-3 py-2")}>
+          <div className="chip-row w-full sm:contents">
           <FilterMenu icon={<Users size={16} />} label="Group" searchable width="w-64" value={filters.groupId} options={[{ value: "", label: "Group" }, ...groups.map((g) => ({ value: g.id, label: g.name, hint: `${g.recipientIds.length} people` }))]} onChange={(value) => setFilter({ groupId: value })} />
           <FilterMenu icon={<CalendarClock size={16} />} label="Upcoming occasion" value={filters.upcoming} options={[{ value: "", label: "Upcoming occasion" }, ...UPCOMING_OPTIONS.slice(1)]} onChange={(value) => setFilter({ upcoming: value })} />
           <FilterMenu icon={<Archive size={16} />} label="Status" value={filters.status} options={[{ value: "", label: "All" }, { value: "ACTIVE", label: "Status: Active" }, { value: "ARCHIVED", label: `Status: Archived${summary?.archived ? ` (${summary.archived})` : ""}` }]} onChange={(value) => { setFilter({ status: value as Filters["status"] }); setSelected(new Set()); }} />
-      <SearchInput value={search} onChange={setSearch} placeholder="Search by name, mobile or city…" label="Search recipients" className="ml-auto w-full sm:w-72" />
-          <button type="button" onClick={clearAll} disabled={!filtered} className="press inline-flex h-8 items-center rounded-lg px-3 text-xs font-semibold text-brand hover:bg-brand-soft/60 disabled:cursor-not-allowed disabled:opacity-40">Clear all</button>
+          </div>
+      <SearchInput value={search} onChange={setSearch} placeholder="Search by name, mobile or city…" label="Search recipients" className="order-first ml-auto w-full sm:order-none sm:w-72" />
+          <button type="button" onClick={clearAll} disabled={!filtered} className="press inline-flex h-8 items-center rounded-lg px-3 text-xs font-semibold text-brand hover:bg-brand-soft/60 disabled:cursor-not-allowed disabled:opacity-40 max-sm:disabled:hidden">Clear all</button>
         </div>
 
         {/* Selection bar */}

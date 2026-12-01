@@ -12,7 +12,8 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "TOFAA", statusBarStyle: "default" }
 };
 
-export const viewport: Viewport = { themeColor: "#0B6B57" };
+// viewportFit lets the app use the whole screen (safe-area insets pad it); the keyboard resizes the page, as in a native app.
+export const viewport: Viewport = { themeColor: "#0B6B57", width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // suppressHydrationWarning: the script below may colour <html> before React takes over.

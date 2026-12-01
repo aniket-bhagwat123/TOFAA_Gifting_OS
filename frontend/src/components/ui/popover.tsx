@@ -16,10 +16,11 @@ const PopoverContent = React.forwardRef<
       ref={ref}
       align={align}
       sideOffset={sideOffset}
+      collisionPadding={12}
       // Escape closes only the popover, not the dialog it was opened from.
       onEscapeKeyDown={(event) => event.stopPropagation()}
       // Above dialogs (z-80 and z-90).
-      className={cn("z-[100] w-auto rounded-2xl border border-line bg-white p-0 shadow-float outline-none", className)}
+      className={cn("z-[100] max-h-[var(--radix-popover-content-available-height)] w-auto max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-white p-0 shadow-float outline-none", className)}
       {...props}
     />
   </PopoverPrimitive.Portal>

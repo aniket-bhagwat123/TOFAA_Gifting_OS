@@ -33,5 +33,5 @@ def test_only_a_client_gets_branding_and_only_their_own(role, tenant, sees):
 
     service = TenantService(database=type("Db", (), {"table": lambda self, n: Query()})())
     found = service.own_branding(UserProfileResponse(id="u", email="a@example.com", role=role, tenant_id=tenant))
-    assert found == ({"name": "Acme", "logoUrl": "https://x/l.png", "brandColor": "#AA11FF"} if sees else None)
+    assert found == ({"name": "Acme", "logoUrl": "https://x/l.png", "brandColor": "#AA11FF", "showSidebarName": True} if sees else None)
     assert asked == ([("id", "t1")] if sees else [])

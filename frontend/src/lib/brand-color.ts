@@ -76,7 +76,7 @@ export function brandVariables(hex: string): Record<string, string> {
 }
 
 /** Up to eight colours of a logo, most used first, in standard shades. White, black, grey and see-through pixels
- *  are ignored. */
+ *  are ignored, except that a logo with no colour at all offers its black (as it is, not brought into the range). */
 export async function logoColors(file: Blob): Promise<string[]> {
   const bitmap = await createImageBitmap(file);
   const size = 96; // large enough for a logo's small accents to be counted
@@ -88,9 +88,11 @@ export async function logoColors(file: Blob): Promise<string[]> {
   bitmap.close();
   const data = context.getImageData(0, 0, size, size).data;
   const buckets = new Map<string, { n: number; sum: Rgb }>();
+  const dark = { n: 0, sum: [0, 0, 0] as Rgb };
   for (let i = 0; i < data.length; i += 4) {
     const rgb: Rgb = [data[i], data[i + 1], data[i + 2]];
     const max = Math.max(...rgb), min = Math.min(...rgb);
+    if (data[i + 3] >= 200 && max < 80) { dark.n += 1; dark.sum = dark.sum.map((v, c) => v + rgb[c]) as Rgb; }
     if (data[i + 3] < 200 || max < 25 || min > 225 || max - min < 30) continue;
     const key = rgb.map((v) => v >> 5).join("-");
     const b = buckets.get(key) ?? { n: 0, sum: [0, 0, 0] as Rgb };
@@ -109,5 +111,6 @@ export async function logoColors(file: Blob): Promise<string[]> {
   for (const hex of found.map((rgb) => standard(toHex(rgb)))) {
     if (shown.length < 8 && shown.every((o) => Math.hypot(...toRgb(o).map((v, i) => v - toRgb(hex)[i])) > 30)) shown.push(hex);
   }
+  if (!shown.length && dark.n >= 6) return [toHex(dark.sum.map((v) => v / dark.n) as Rgb)];
   return shown;
 }

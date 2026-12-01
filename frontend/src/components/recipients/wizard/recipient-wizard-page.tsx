@@ -169,7 +169,7 @@ export function RecipientWizardPage({ forTenant }: { forTenant?: string } = {}) 
 
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
       <form noValidate onSubmit={(event) => void submit(event)} className="min-w-0 rounded-lg border border-line/70 bg-white shadow-soft">
-        <div className="p-6 sm:p-8">
+        <div className="p-4 sm:p-8">
           {resume && step === 0 && <div role="region" aria-label="Saved draft" className="mb-6 rounded-xl border border-brand/25 bg-brand-soft/50 px-4 py-3">
             <p className="text-sm text-ink"><span className="font-semibold">You have a saved draft</span> for {resume.data.details.name.trim() || "a new recipient"} from {new Date(resume.savedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.</p>
             <div className="mt-2 flex gap-2">
@@ -189,7 +189,7 @@ export function RecipientWizardPage({ forTenant }: { forTenant?: string } = {}) 
           {step === 4 && <ReviewStep data={data} groups={groups} photoUrl={photoUrl} onEdit={go} />}
         </div>
 
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line/70 px-6 py-4 sm:px-8">
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line/70 px-3 py-3 sm:px-8 sm:py-4">
           {step === 0 ? <button type="button" className={secondary} disabled={locked} onClick={cancel}>Cancel</button>
             : step === LAST ? <button type="button" className={secondary} disabled={locked} onClick={cancel}>Cancel</button>
             : <button type="button" className={secondary} disabled={locked} onClick={() => go(step - 1)}><ArrowLeft size={16} /> Back</button>}
@@ -202,7 +202,7 @@ export function RecipientWizardPage({ forTenant }: { forTenant?: string } = {}) 
               : <>
                 <button type="button" className={cn(secondary, "bg-white")} disabled={locked} onClick={saveAndExit}><Save size={16} /> Save &amp; Exit</button>
                 {step > 0 && <button type="button" className={cn(pillButton, "text-muted hover:bg-black/5")} disabled={locked} onClick={() => go(step + 1)}>Skip</button>}
-                <button type="submit" className={primary} disabled={locked || !ready}>{busy === "checking" ? "Checking…" : <>Next: {nextLabel} <ArrowRight size={16} /></>}</button>
+                <button type="submit" className={primary} disabled={locked || !ready}>{busy === "checking" ? "Checking…" : <>Next<span className="hidden sm:inline">: {nextLabel}</span> <ArrowRight size={16} /></>}</button>
               </>}
           </div>
         </footer>

@@ -3,7 +3,7 @@
 import { useClientFirst } from "@/components/layout/client-chooser";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Info, List as ListIcon, MoreVertical, Plus, Search, X } from "lucide-react";
+import { ArrowRight, ArrowUpDown, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Info, List as ListIcon, MoreVertical, Plus, Search, X } from "lucide-react";
 import { control, iconButton, table } from "@/components/ui/table-styles";
 import { Tab as TabItem, TabBar } from "@/components/ui/tab-bar";
 import { SearchInput } from "@/components/ui/search-input";
@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Sheet } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/hooks/use-is-mobile";
 import { STATUS_META as REQUEST_STATUS, day, inr, useTenantId } from "@/components/gift-requests/shared";
 import { EventSendSheet } from "../event-send-sheet";
 import { SendGiftDialog, type SendGiftTarget } from "@/components/recipients/send-gift-dialog";
@@ -42,7 +43,10 @@ export function OccasionsBoard() {
   const { user, tenantId, isClient } = useTenantId();
   const canPlan = !!user; // super admin gets the same access as the client being viewed
 
-  const [view, setView] = useState<"list" | "calendar">("calendar");
+  const [savedView, setView] = useState<"list" | "calendar">("calendar");
+  // Phones show the table only; the saved choice still applies on larger screens.
+  const isMobile = useIsMobile();
+  const view = isMobile ? "list" : savedView;
   const [range, setRange] = useState("90");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -67,7 +71,7 @@ export function OccasionsBoard() {
   const sendAsk = useClientFirst({ active: !!companySend, fixed: sendOwner, onCancel: () => setCompanySend(null) });
 
   useEffect(() => { try { const saved = window.localStorage.getItem(VIEW_KEY); if (saved === "calendar" || saved === "list") setView(saved); } catch { /* the page works without it */ } }, []);
-  useEffect(() => { try { window.localStorage.setItem(VIEW_KEY, view); } catch { /* ignore */ } }, [view]);
+  useEffect(() => { try { window.localStorage.setItem(VIEW_KEY, savedView); } catch { /* ignore */ } }, [savedView]);
   useEffect(() => { const timer = setTimeout(() => { setQ(text.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [text]);
 
   // The calendar shows six whole weeks around the month; the list shows the chosen range.
@@ -106,10 +110,10 @@ export function OccasionsBoard() {
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <TabBar label="View">
+      <TabBar label="View" wrapperClassName="max-md:hidden">
         {([["calendar", "Calendar", CalendarDays], ["list", "List", ListIcon]] as const).map(([key, label, Icon]) => <TabItem key={key} variant="solid" active={view === key} onClick={() => setView(key)} icon={<Icon size={16} />}>{label}</TabItem>)}
       </TabBar>
-      <div className="flex flex-1 flex-wrap items-center justify-end gap-2.5">
+      <div className="flex flex-1 flex-wrap items-center justify-end gap-2.5 max-md:[&>div]:flex-1 max-md:[&>label]:flex-1 max-md:[&_select]:w-full">
         <SearchInput value={text} onChange={setText} placeholder="Search recipient or occasion…" />
         {view === "calendar"
           ? <label className="relative"><span className="sr-only">Month</span>{selectIcon}
@@ -154,7 +158,7 @@ export function OccasionsBoard() {
             <select value={range} onChange={(event) => { setRange(event.target.value); setPage(1); if (event.target.value === "custom") setCustomOpen(true); }} className={cn(controlClass, "appearance-none pl-9 pr-8 font-medium")}>
               {RANGES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>{chevron}</label>}
-        {canPlan && <Button size="lg" onClick={() => setForm({ item: null })}><Plus size={16} /> Add Occasion</Button>}
+        {canPlan && <Button size="lg" className="max-sm:min-h-[2.6rem] max-sm:px-3.5" onClick={() => setForm({ item: null })}><Plus size={16} /> <span>Add<span className="max-sm:sr-only"> Occasion</span></span></Button>}
       </div>
     </div>
 
@@ -173,19 +177,22 @@ export function OccasionsBoard() {
     {view === "calendar"
       ? <CalendarView month={month} items={data?.items ?? []} loading={loading && !data} onSelect={setSelected} onDateClick={canPlan ? (iso) => setForm({ item: null, date: iso }) : undefined} />
       : <>
-        <div className="flex items-center gap-2 rounded-xl bg-white p-1.5 ring-1 ring-line/70">
+        <div className="flex items-center gap-2 rounded-xl bg-white p-1 ring-1 ring-line/70 sm:p-1.5">
         <TabBar bare label="Status" wrapperClassName="min-w-0 flex-1">
           {TABS.map(({ key, label }) => <TabItem key={key} active={tab === key} count={count(key)} onClick={() => { setTab(key); setPage(1); }}>{label}</TabItem>)}
         </TabBar>
-        <div className="flex shrink-0 items-center gap-2 border-l border-line/70 pl-2 pr-0.5 text-sm text-muted">
+        <div className="flex shrink-0 items-center gap-2 border-l border-line/70 pl-1 text-sm text-muted sm:pl-2 sm:pr-0.5">
           <label htmlFor="occ-sort" className="hidden 2xl:block">Sort by:</label>
-          <select id="occ-sort" value={sort} onChange={(event) => { setSort(event.target.value as Sort); setPage(1); }} aria-label="Sort by" className={cn(control, "h-9 px-2.5 font-medium")}>{SORTS.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}</select>
+          <span className="relative flex items-center">
+          <ArrowUpDown size={16} aria-hidden className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-ink sm:hidden" />
+          <select id="occ-sort" value={sort} onChange={(event) => { setSort(event.target.value as Sort); setPage(1); }} aria-label="Sort by" className={cn(control, "h-9 px-2.5 font-medium max-sm:w-9 max-sm:appearance-none max-sm:border-0 max-sm:text-transparent [&>option]:text-ink")}>{SORTS.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}</select>
+          </span>
         </div>
         </div>
 
         <Card className="overflow-hidden">
           <HoverScrollX>
-            <table className={cn(table.root, "min-w-[56rem]")}>
+            <table className={cn(table.root, "min-w-[48rem] md:min-w-[56rem]")}>
               <thead className={table.head}><tr className={table.headRow}>{["Recipient / Event", "Occasion", "Date & Countdown", "Status", "Budget", "Action"].map((heading) => <th key={heading} scope="col" className={table.th}>{heading}</th>)}</tr></thead>
               <tbody>
                 {loading && !data ? <tr><td colSpan={6} className="px-5 py-16"><div className="flex justify-center"><Spinner /></div></td></tr>
@@ -195,7 +202,7 @@ export function OccasionsBoard() {
                     const { icon: KindIcon, tint } = KIND_META[item.kind];
                     const primary = action.kind === "plan";
                     return <tr key={item.key} tabIndex={0} onClick={() => setSelected(item)} onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) setSelected(item); }} className={cn(table.row, "cursor-pointer focus-visible:bg-slate-50 focus-visible:outline-none", loading && "opacity-60")}>
-                      <td className={table.td}><div className="flex items-center gap-3"><Subject item={item} /><div className="min-w-0"><p className="truncate font-semibold capitalize text-ink">{item.name}</p><p className="truncate text-xs text-muted">{[item.sourceType === "COMPANY" ? "Company Event" : item.relationship, item.tenantName].filter(Boolean).join(" · ")}</p></div></div></td>
+                      <td className={table.td}><div className="flex items-center gap-3"><Subject item={item} /><div className="min-w-0 max-md:max-w-[11rem]"><p className="truncate font-semibold capitalize text-ink">{item.name}</p><p className="truncate text-xs text-muted">{[item.sourceType === "COMPANY" ? "Company Event" : item.relationship, item.tenantName].filter(Boolean).join(" · ")}</p></div></div></td>
                       <td className={table.td}><span className="flex items-center gap-3 text-sm font-medium text-ink"><span aria-hidden className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", tint)}><KindIcon size={20} /></span>{item.label}</span></td>
                       <td className={table.td}><p className="text-sm font-semibold tabular-nums text-ink">{day(item.date)}</p><p className={cn("text-xs", item.daysAway >= 0 && item.daysAway <= 7 ? "font-medium text-amber-700" : "text-muted")}>{countdownText(item.daysAway)}</p></td>
                       <td className={table.td}><StatusPill status={item.status} /></td>

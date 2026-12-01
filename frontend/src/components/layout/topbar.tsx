@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { LogOut, Menu, Eye, ChevronDown, User } from "lucide-react";
+import { ArrowLeft, LogOut, Menu, Eye, ChevronDown, User } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { shortName, type ClientBranding } from "@/lib/use-client-branding";
 import { ButtonSpinner } from "@/components/ui/spinner";
 import Link from "next/link";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -30,7 +31,17 @@ const moduleTitles: Record<string, string> = {
   profile: "My profile"
 };
 
-export function Topbar({ onMenu }: { onMenu: () => void }) {
+/** A client's team sees their company's logo here on phones and tablets, where the side menu is closed. */
+function ClientLogo({ branding }: { branding: ClientBranding }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [branding.logoUrl]);
+  return branding.logoUrl && !broken
+    // eslint-disable-next-line @next/next/no-img-element -- the client's uploaded logo
+    ? <img src={branding.logoUrl} alt={`${branding.name} logo`} title={branding.showSidebarName === false ? undefined : branding.name} onError={() => setBroken(true)} className="h-9 w-auto min-w-9 max-w-[6rem] shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5 lg:hidden" />
+    : <span role="img" aria-label={branding.name} title={branding.showSidebarName === false ? undefined : branding.name} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand text-xs font-bold text-white lg:hidden">{shortName(branding.name)}</span>;
+}
+
+export function Topbar({ onMenu, branding }: { onMenu: () => void; branding?: ClientBranding | null }) {
   const user = useAppSelector((state) => state.auth.user);
   const tenants = useAppSelector((state) => (state.modules.byKey.tenantOptions?.data as any)?.items ?? []);
   const selectedTenantId = useAppSelector((state) => state.modules.selectedTenantId);
@@ -40,6 +51,8 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
   const segment = pathname.split("/").filter(Boolean)[0] ?? "home";
   const moduleTitle = moduleTitles[segment] ?? segment.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
+  // Inner screens (a request, a new recipient) show a back arrow on phones, as an Android app does.
+  const inner = pathname.split("/").filter(Boolean).length > 1;
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -69,21 +82,24 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
     : user?.platformRole === "CLIENT" ? "Client"
     : null;
   // Translucent chrome: content scrolls beneath it, separated by a hairline only.
-  return <header className="material material-edge relative sticky top-0 z-20 flex h-14 items-center justify-between px-4 md:px-6">
-    <div className="flex items-center gap-2">
-      <button onClick={onMenu} className="press flex h-9 w-9 items-center justify-center rounded-lg text-slate-700 hover:bg-black/5 lg:hidden" aria-label="Open menu"><Menu size={22} /></button>
-      <h1 className="truncate text-base font-semibold tracking-tight text-slate-900">{moduleTitle}</h1>
+  return <header className="material material-edge sticky top-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] items-center justify-between gap-2 px-2 pt-[env(safe-area-inset-top)] sm:px-4 md:px-6">
+    <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+      {inner
+        ? <button onClick={() => router.back()} className="press flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-700 hover:bg-black/5 lg:hidden" aria-label="Go back"><ArrowLeft size={22} /></button>
+        : <button onClick={onMenu} className="press flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-700 hover:bg-black/5 lg:hidden" aria-label="Open menu"><Menu size={22} /></button>}
+      {branding && <ClientLogo branding={branding} />}
+      <h1 className="truncate text-lg lg:text-base font-semibold tracking-tight text-slate-900">{moduleTitle}</h1>
     </div>
-    <div className="flex items-center gap-1.5 sm:gap-3">
+    <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
       {user?.platformRole !== "CLIENT" && tenants.length > 0 && segment !== "clients" && (() => {
         const activeTenant = selectedTenantId === ALL_CLIENTS ? { name: "All clients" } : tenants.find((t: { id: string; name: string }) => t.id === selectedTenantId);
         return (
           <div className="relative">
-            <div className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-[0_1px_3px_rgba(0,0,0,0.07)] transition-shadow hover:shadow-[0_2px_6px_rgba(0,0,0,0.11)]">
+            <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1.5 sm:gap-2.5 sm:rounded-lg sm:px-3 shadow-[0_1px_3px_rgba(0,0,0,0.07)] transition-shadow hover:shadow-[0_2px_6px_rgba(0,0,0,0.11)]">
               <Eye size={14} className="shrink-0 text-brand opacity-70" />
               <div className="flex flex-col leading-none">
-                <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-400">Viewing Tenant</span>
-                <span className={`mt-0.5 text-[13px] font-semibold leading-none ${activeTenant ? "text-slate-800" : "text-slate-400"}`}>
+                <span className="hidden text-[9px] sm:block font-semibold uppercase tracking-[0.1em] text-slate-400">Viewing Tenant</span>
+                <span className={`max-w-[7rem] truncate text-[13px] font-semibold leading-tight sm:mt-0.5 sm:max-w-none ${activeTenant ? "text-slate-800" : "text-slate-400"}`}>
                   {activeTenant ? activeTenant.name : "Choose tenant"}
                 </span>
               </div>

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "./sidebar";
 import { FirstLoginPasswordDialog } from "./first-login-password-dialog";
 import { Topbar } from "./topbar";
+import { BottomNav } from "./bottom-nav";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { loadCurrentUser } from "@/features/auth/auth.slice";
@@ -54,5 +55,5 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
   }
   if (status !== "authenticated") return null;
 
-  return <div className="min-h-screen bg-canvas"><a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-white focus:px-4 focus:py-2">Skip to content</a><Sidebar mobileOpen={menuOpen} onClose={() => setMenuOpen(false)} branding={branding} collapsed={collapsed} onToggle={toggleMenu} /><div className={cn("transition-[padding] duration-200 ease-out", collapsed ? "lg:pl-[4.5rem]" : "lg:pl-60")}><Topbar onMenu={() => setMenuOpen(true)} /><main id="main" className="animate-rise-in p-4 md:p-6">{children}</main></div><FirstLoginPasswordDialog open={mustReset} />{selectedTenantId === ALL_CLIENTS && <ClientChooser />}</div>;
+  return <div className="min-h-screen bg-canvas"><a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-white focus:px-4 focus:py-2">Skip to content</a><Sidebar mobileOpen={menuOpen} onClose={() => setMenuOpen(false)} branding={branding} collapsed={collapsed} onToggle={toggleMenu} /><div className={cn("transition-[padding] duration-200 ease-out", collapsed ? "lg:pl-[4.5rem]" : "lg:pl-60")}><Topbar onMenu={() => setMenuOpen(true)} branding={branding} /><main id="main" className="animate-rise-in p-3 pb-[calc(var(--bottom-nav)+1rem)] sm:p-4 sm:pb-[calc(var(--bottom-nav)+1rem)] md:p-6 md:pb-[calc(var(--bottom-nav)+1.5rem)] lg:pb-6">{children}</main></div><BottomNav onMore={() => setMenuOpen(true)} /><FirstLoginPasswordDialog open={mustReset} />{selectedTenantId === ALL_CLIENTS && <ClientChooser />}</div>;
 }
