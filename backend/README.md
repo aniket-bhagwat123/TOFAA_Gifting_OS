@@ -40,3 +40,6 @@ Staff changes are written to `audit_log` (append-only) by one middleware. Client
 ## Production settings
 
 Set `ENVIRONMENT=production`. The API then refuses to start on placeholder Supabase keys, a JWT secret under 32 characters, or any non-HTTPS URL or CORS origin. It also sends HSTS and stops serving the API docs.
+
+
+Thank you. 
