@@ -18,7 +18,7 @@ const explain = (e: unknown) => getApiErrorMessage(e);
 /** Where the other app can reach this app's server: the address this screen itself uses. */
 const selfUrl = () => new URL(api.defaults.baseURL || "/", window.location.origin).origin;
 // A test calls the other app and back, so it may take longer than an ordinary request.
-async function call(method: "get" | "post", path: string, body?: unknown): Promise<State> {
+async function call(method: "get" | "post" | "put", path: string, body?: unknown): Promise<State> {
   return (await api.request<{ data: State }>({ method, url: `/admin/connection${path}`, data: body, timeout: 30000 })).data.data;
 }
 
@@ -33,6 +33,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "nume
 export function ConnectionPanel() {
   const [data, setData] = useState<State | null>(null);
   const [code, setCode] = useState("");
+  const [address, setAddress] = useState<string | null>(null); // null = show the saved address
   const [busy, setBusy] = useState<"" | "load" | "test" | "setup">("load");
   const [problem, setProblem] = useState("");
 
@@ -60,6 +61,15 @@ export function ConnectionPanel() {
       if (saved?.keyHint && saved.peerUrl) await run("test", () => call("post", "/test"));
     })();
   }, [run]);
+
+  async function saveAddress(event: React.FormEvent) {
+    event.preventDefault();
+    const next = await run("setup", () => call("put", "/address", { peerUrl: (address ?? "").trim() }));
+    if (!next) return;
+    setAddress(null);
+    toast.success("Address saved.");
+    await run("test", () => call("post", "/test"));
+  }
 
   async function accept(event: React.FormEvent) {
     event.preventDefault();
@@ -103,6 +113,17 @@ export function ConnectionPanel() {
 
       {!data.storageReady && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Settings cannot be saved yet: this app&apos;s database could not be read for them. Apply the latest database migration. Until then the server&apos;s environment settings are used.</p>}
       {problem && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{problem}</p>}
+
+      <Card className="space-y-3 p-4">
+        <div>
+          <h3 className="font-medium">{data.peerName} address</h3>
+          <p className="text-sm text-slate-500">The web address of {data.peerName}&apos;s site for this environment, for example https://example.vercel.app. Saved here, no redeploy needed.</p>
+        </div>
+        <form onSubmit={(e) => void saveAddress(e)} noValidate className="space-y-3">
+          <InputField label="Address" name="peerUrl" type="url" autoComplete="off" spellCheck={false} placeholder="https://…" value={address ?? data.peerUrl} onChange={(e) => setAddress(e.target.value)} />
+          <Button type="submit" variant="secondary" disabled={busy !== "" || !data.storageReady || address === null}>{busy === "setup" ? "Saving…" : "Save address"}</Button>
+        </form>
+      </Card>
 
       <Card className="space-y-3 p-4">
         <div>
