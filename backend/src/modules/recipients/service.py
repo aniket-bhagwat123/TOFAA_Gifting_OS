@@ -375,7 +375,15 @@ class RecipientService:
         body.pop("version", None)
         if payload.address:
             body["address"] = mapping.address_body(payload.address.model_dump(mode="json"), default=True)
-        created = crm_people.call("POST", "/people", tenant_id, actor, json=body)
+        try:
+            created = crm_people.call("POST", "/people", tenant_id, actor, json=body)
+        except ApiError as exc:
+            # Only the mobile number must be unique. An older CRM also refuses a repeated name or email: retry past those.
+            found = (exc.data or {}).get("duplicates") or []
+            logger.warning("CRM refused new person: status=%s data=%s", exc.status_code, exc.data)
+            if exc.status_code != 409 or body.get("allowDuplicate") or not found or any("SAME_MOBILE" in d.get("reasons", []) for d in found):
+                raise
+            created = crm_people.call("POST", "/people", tenant_id, actor, json={**body, "allowDuplicate": True})
         recipient_id = str(created["id"])
         people_mirror.sync_ids([recipient_id])
         local = {"created_by_user_id": actor.id, "updated_by_user_id": actor.id}
@@ -411,12 +419,7 @@ class RecipientService:
 
         if mobile_number:
             add(base().eq("mobile_number", mobile_number).limit(5).execute().data or [], "SAME_MOBILE")
-        if email:
-            add(base().ilike("email", _UNSAFE_SEARCH.sub(" ", email).strip()).limit(5).execute().data or [], "SAME_EMAIL")
-        term = _UNSAFE_SEARCH.sub(" ", name or "").strip()
-        if len(term) >= 3:
-            add(base().ilike("name", term).limit(5).execute().data or [], "SAME_NAME")
-        return list(found.values())
+        return list(found.values())  # only the mobile number must be unique; names and emails may repeat
 
     def get_recipient(
         self,

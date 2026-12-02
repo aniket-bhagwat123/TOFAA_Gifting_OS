@@ -5,7 +5,7 @@ import { AlertTriangle, Briefcase, Building2, Camera, CheckCircle2, ChevronDown,
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { DuplicateFound } from "./wizard-save";
-import { type DetailsData, type Errors, type RecipientType } from "./wizard-types";
+import { type DetailsData, type Errors, maxMobileDigits, type RecipientType } from "./wizard-types";
 
 const COUNTRY_CODES = ["+91", "+1", "+44", "+971", "+65", "+61"];
 const BASE_CITIES = ["Mumbai", "Delhi", "Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Pune", "Ahmedabad", "Jaipur", "Gurugram"];
@@ -63,7 +63,10 @@ export function DetailsStepPage({ data, errors, photoUrl, cities, onChange, onPh
   duplicates: DuplicateFound["matches"]; confirmedDifferent: boolean; onConfirmDifferent: () => void;
 }) {
   const { code, number } = splitMobile(data.mobile);
-  const setMobile = (nextCode: string, nextNumber: string) => onChange({ mobile: nextNumber.trim() ? `${nextCode}${nextNumber.replace(/[^\d\s-]/g, "")}` : "" });
+  const setMobile = (nextCode: string, nextNumber: string) => {
+    const digits = nextNumber.replace(/\D/g, "").slice(0, maxMobileDigits(nextCode));
+    onChange({ mobile: digits ? `${nextCode}${digits}` : "" });
+  };
   const cityList = [...new Set([...cities, ...BASE_CITIES])];
   const types: Array<{ value: RecipientType; label: string; Icon: typeof User }> = [{ value: "EXTERNAL", label: "External", Icon: Building2 }, { value: "INTERNAL", label: "Internal", Icon: User }];
   const reason = (reasonCode: string) => ({ SAME_MOBILE: "Same mobile number", SAME_EMAIL: "Same email", SAME_NAME: "Same name" }[reasonCode] ?? reasonCode);
@@ -84,7 +87,7 @@ export function DetailsStepPage({ data, errors, photoUrl, cities, onChange, onPh
               </select>
               <ChevronDown size={15} aria-hidden className="pointer-events-none absolute right-3 text-slate-500" />
             </div>
-            <input id="wz-mobile" type="tel" inputMode="tel" placeholder="Enter mobile number" value={number} onChange={(event) => setMobile(code, event.target.value)} className="h-full min-w-0 flex-1 bg-transparent px-4 text-[0.9375rem] text-ink outline-none placeholder:text-slate-400" style={{ border: 0, boxShadow: "none", borderRadius: 0 }} />
+            <input id="wz-mobile" type="tel" inputMode="numeric" maxLength={maxMobileDigits(code)} placeholder="Enter mobile number" value={number} onChange={(event) => setMobile(code, event.target.value)} className="h-full min-w-0 flex-1 bg-transparent px-4 text-[0.9375rem] text-ink outline-none placeholder:text-slate-400" style={{ border: 0, boxShadow: "none", borderRadius: 0 }} />
           </div>
         </Field>
         <Field label="Email Address" htmlFor="wz-email" error={errors.email}>
@@ -124,8 +127,7 @@ export function DetailsStepPage({ data, errors, photoUrl, cities, onChange, onPh
             <span className="flex flex-wrap gap-1">{match.reasons.map((c) => <span key={c} className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">{reason(c)}</span>)}</span>
           </li>)}
         </ul>
-        <button type="button" onClick={onConfirmDifferent} className="press mt-3 inline-flex h-8 items-center rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-slate-50">This is a different person — continue</button>
-        <p className="mt-2 text-xs text-amber-900">To avoid duplicates, save and exit, then open the existing recipient instead.</p>
+        <p className="mt-3 text-xs text-amber-900">Two recipients can&apos;t share a mobile number. Change the number, or open the existing recipient instead.</p>
       </div>}
 
       <p className="flex items-center gap-3 rounded-xl bg-brand-soft/60 px-4 py-3.5 text-sm text-ink"><Info size={18} className="shrink-0 text-brand" /> You can link this recipient to a family or group in the next step.</p>
