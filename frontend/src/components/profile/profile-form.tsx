@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Briefcase, Eye, EyeOff, Lock, Mail, Smartphone, UserRound } from "lucide-react";
+import { Briefcase, Eye, EyeOff, Lock, Mail, UserRound } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InputField } from "@/components/ui/input-field";
@@ -12,6 +12,7 @@ import { setUser, setUserAvatar } from "@/features/auth/auth.slice";
 import { authService } from "@/features/auth/auth.service";
 import { getApiErrorMessage } from "@/services/api-client";
 import { cn, displayName } from "@/lib/utils";
+import { PhoneField } from "@/components/ui/phone-input";
 
 const ROLE_LABEL = { SUPER_ADMIN: "Super admin", TOFAA_TEAM: "TOFAA team", CLIENT: "Client" } as const;
 const MOBILE = /^\+?[1-9][0-9]{7,14}$/;
@@ -62,7 +63,7 @@ export function ProfileForm() {
       <form onSubmit={save} noValidate className="flex flex-1 flex-col space-y-4">
         <InputField label="Full name" name="fullName" placeholder="Enter your full name" icon={<UserRound size={16} />} value={form.fullName} onChange={set("fullName")} error={errors.fullName} autoComplete="name" maxLength={150} required />
         <InputField label="Email" name="email" type="email" placeholder="Enter your email address" icon={<Mail size={16} />} value={form.email} onChange={set("email")} error={errors.email} autoComplete="email" maxLength={254} required hint="Changing this changes the email you sign in with." />
-        <InputField label="Mobile number" name="mobileNumber" type="tel" icon={<Smartphone size={16} />} value={form.mobileNumber} onChange={set("mobileNumber")} error={errors.mobileNumber} autoComplete="tel" placeholder="Enter mobile number" />
+        <PhoneField label="Mobile number" value={form.mobileNumber} onChange={(mobileNumber) => setForm((current) => ({ ...current, mobileNumber }))} error={errors.mobileNumber} />
         <div className="space-y-1.5">
           <p className="text-xs font-medium text-ink">Role</p>
           <p className="flex min-h-[2.65rem] items-center gap-2 rounded-xl border border-line bg-slate-50 px-3 py-2 text-sm text-muted"><Briefcase size={16} aria-hidden />{ROLE_LABEL[user.platformRole]}</p>

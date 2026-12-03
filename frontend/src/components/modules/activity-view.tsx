@@ -14,6 +14,7 @@ import { control } from "@/components/ui/table-styles";
 import { cn } from "@/lib/utils";
 import { Tab, TabBar } from "@/components/ui/tab-bar";
 import { ImportHistory } from "./import-history";
+import { DidYouMean } from "@/components/ui/did-you-mean";
 
 type Entry = { id: string; title: string; description: string; category: string; actorName: string; actorKind: "TOFAA" | "USER"; changedAt: string; tenantName?: string };
 
@@ -92,11 +93,11 @@ export function ActivityView() {
     {error && <p role="alert" className="shrink-0 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</p>}
     <div className="scroll-clean min-h-0 flex-1 space-y-6 overflow-y-auto pb-2">
       {entries === null ? <div className="flex justify-center py-16"><Spinner /></div>
-        : !groups.length ? <div className="rounded-2xl bg-white px-6 py-14 text-center ring-1 ring-line/70">
+        : !groups.length ? <><div className="rounded-2xl bg-white px-6 py-14 text-center ring-1 ring-line/70">
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><Activity size={22} /></span>
           <p className="mt-3 font-semibold text-ink">{filtered ? "No activity matches" : "Nothing yet"}</p>
           <p className="mt-1 text-sm text-muted">{filtered ? "Try a different word or filter." : "When something changes in your account, it shows up here."}</p>
-        </div>
+        </div><DidYouMean term={search} onPick={setSearch} names={(entries ?? []).flatMap((entry) => [entry.actorName, entry.title])} /></>
         : groups.map((group) => <section key={group.title} aria-label={group.title}>
           <h3 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted">{group.title}</h3>
           <ul className="space-y-3">

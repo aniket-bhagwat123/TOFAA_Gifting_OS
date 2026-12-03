@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { DidYouMean } from "@/components/ui/did-you-mean";
 
 export function RecipientMultiSelect({ options, selectedIds, loading, loadError, error, labelId, onChange }: {
   options: Record<string, unknown>[];
@@ -41,6 +42,7 @@ export function RecipientMultiSelect({ options, selectedIds, loading, loadError,
           <span className="min-w-0"><span className="block truncate text-sm font-medium text-ink">{String(recipient.name ?? "Unnamed recipient")}</span><span className="block text-xs text-muted">{String(recipient.mobileNumber ?? "")}</span></span>
         </label>;
       }) : <p className="p-3 text-sm text-muted">{options.length ? "No recipients match your search." : "No recipients found."}</p>}
+        {!visibleOptions.length && <DidYouMean term={search} onPick={setSearch} names={options.map((r) => String(r.name ?? ""))} />}
       </div>
       {selectedIds.length > 0 && <p className="border-t border-line px-2 pt-2 text-xs text-muted">{selectedIds.length} recipient{selectedIds.length === 1 ? "" : "s"} selected</p>}
     </div>

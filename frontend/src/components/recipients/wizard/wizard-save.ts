@@ -37,12 +37,16 @@ export async function saveWizard(data: WizardData, endpoints: SaveEndpoints, pho
   const anniversary = data.occasions.find((o) => o.type === "Anniversary" && !o.participants.length);
   const home = data.addresses.find((a) => a.isDefault) ?? data.addresses[0];
 
+  // The main address goes with the person (one request less), with its type so the CRM doesn't file it as an extra Office copy.
+  const addressBody = (a: WizardData["addresses"][number]) => ({
+    label: a.label, addressLine1: a.line1.trim(), addressLine2: clean(a.line2) ?? undefined, city: a.city.trim(), postalCode: a.postalCode.trim(), country: "IN",
+  });
   const body: Record<string, unknown> = {
     name: d.name.trim(), recipientType: d.recipientType, allowDuplicate: data.allowDuplicate, isPrimary: data.relationship.isPrimary,
     mobileNumber: d.mobile.trim() ? normaliseMobile(d.mobile) : undefined, email: clean(d.email) ?? undefined, company: clean(d.company) ?? undefined,
     designation: clean(d.designation) ?? undefined, city: clean(d.city) ?? home?.city.trim() ?? undefined, relationship: data.relationship.relationship || undefined,
     dateOfBirth: birthday?.date || undefined, anniversaryDate: anniversary?.date || undefined,
-    address: home ? { addressLine1: home.line1.trim(), addressLine2: clean(home.line2) ?? undefined, city: home.city.trim(), postalCode: home.postalCode.trim(), country: "IN" } : undefined,
+    address: home ? addressBody(home) : undefined,
   };
   let created: DirectoryRow;
   try {
@@ -60,10 +64,8 @@ export async function saveWizard(data: WizardData, endpoints: SaveEndpoints, pho
 
   if (photo) await attempt("Photo", () => sendImage("put", `${base}/avatar`, photo));
 
-  for (const address of [...data.addresses].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))) {
-    await attempt("Delivery address", () => mutateModule("post", `${base}/addresses`, {
-      label: address.label, addressLine1: address.line1.trim(), addressLine2: clean(address.line2) ?? undefined, city: address.city.trim(), postalCode: address.postalCode.trim(), country: "IN", isDefault: address.isDefault,
-    }, undefined, SOURCE));
+  for (const address of data.addresses.filter((a) => a !== home)) {
+    await attempt("Delivery address", () => mutateModule("post", `${base}/addresses`, { ...addressBody(address), isDefault: false }, undefined, SOURCE));
   }
 
   const p = data.preferences;

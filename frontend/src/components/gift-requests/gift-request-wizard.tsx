@@ -17,6 +17,9 @@ import { Sheet } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { GIFT_PURPOSES, GIFT_STYLES, INTERESTS, RELATIONSHIPS, type GiftRequest, budgetLabel, budgetText, codeOf, creditsFor, day, labelFrom, num, parseBudget, shortDay, useTenantId } from "./shared";
+import { normaliseMobile } from "@/components/recipients/wizard/wizard-types";
+import { contactLine, splitContact } from "@/lib/contact-note";
+import { ContactMobile, contactMobileProblem } from "@/components/recipients/contact-mobile";
 
 type Row = Record<string, unknown>;
 type Style = "PREMIUM" | "THOUGHTFUL" | "PERSONALISED";
@@ -24,13 +27,13 @@ type Form = {
   recipientId: string; source: "occasion" | "event"; occasionId: string; eventId: string; deliveryDate: string;
   budgetMode: "SPECIFIC" | "TOFAA_RECOMMEND"; budget: string;
   relationship: string; relationshipContext: string; interests: string[]; giftStyle: Style | ""; specialInstructions: string;
-  deliveryAddress: string | null; message: string; giftPurpose: string;
+  deliveryAddress: string | null; message: string; giftPurpose: string; pocName: string; pocMobile: string;
 };
-type Errors = Partial<Record<"recipientId" | "source" | "deliveryDate" | "budget" | "relationship" | "file", string>>;
+type Errors = Partial<Record<"recipientId" | "source" | "deliveryDate" | "budget" | "relationship" | "file" | "poc", string>>;
 
 const EMPTY: Form = {
   recipientId: "", source: "occasion", occasionId: "", eventId: "", deliveryDate: "", budgetMode: "SPECIFIC", budget: "",
-  relationship: "", relationshipContext: "", interests: [], giftStyle: "", specialInstructions: "", deliveryAddress: null, message: "", giftPurpose: "",
+  relationship: "", relationshipContext: "", interests: [], giftStyle: "", specialInstructions: "", deliveryAddress: null, message: "", giftPurpose: "", pocName: "", pocMobile: "",
 };
 const STEPS = [
   { title: "Basic Details", hint: "Recipient, occasion & budget" },
@@ -173,11 +176,12 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
         setUnitPriceMinor((pricing as { unitPriceMinor?: number } | null)?.unitPriceMinor ?? null);
         if (existing) {
           const request = existing as GiftRequest;
+          const contact = splitContact(request.specialInstructions ?? "");
           setFormState({
             recipientId: request.recipientId, source: request.eventId ? "event" : "occasion", occasionId: request.occasionId ?? "", eventId: request.eventId ?? "",
             deliveryDate: request.deliveryDate ?? "", budgetMode: request.budgetMode ?? "SPECIFIC", budget: budgetText(request.budgetMin ?? request.requestedBudget, request.budgetMax ?? request.requestedBudget),
             relationship: request.relationship ?? "", relationshipContext: request.relationshipContext ?? "", interests: request.interests ?? [],
-            giftStyle: request.giftStyle ?? "", specialInstructions: request.specialInstructions ?? "", deliveryAddress: request.deliveryAddress ?? null, message: request.message ?? "", giftPurpose: request.giftPurpose ?? "",
+            giftStyle: request.giftStyle ?? "", specialInstructions: contact.instructions, pocName: contact.name, pocMobile: contact.mobile, deliveryAddress: request.deliveryAddress ?? null, message: request.message ?? "", giftPurpose: request.giftPurpose ?? "",
           });
           setSavedFile(request.referenceFile ?? null);
         } else {
@@ -226,6 +230,18 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   const credits = budget && budget !== "invalid" ? creditsFor(budget.max, unitPriceMinor) : null;
   const budgetSummary = form.budgetMode === "TOFAA_RECOMMEND" ? "TOFAA to recommend" : budget && budget !== "invalid" ? budgetLabel({ budgetMode: "SPECIFIC", budgetMin: budget.min, budgetMax: budget.max }) : "";
 
+  const pocMobile = form.pocMobile.trim() ? normaliseMobile(form.pocMobile) : "";
+  const instructions = [form.specialInstructions.trim(), contactLine(form.pocName, pocMobile)].filter(Boolean).join("\n");
+  // The contact is optional, but what is typed must be usable.
+  const pocProblem = () => pocMobile && !form.pocName.trim() ? "Enter the contact person's name."
+    : contactMobileProblem(pocMobile) ? `Contact person: ${contactMobileProblem(pocMobile)}`
+    : instructions.length > 500 ? "Shorten the special instructions to make room for the contact person." : undefined;
+  const checkPoc = () => {
+    const problem = pocProblem();
+    if (problem) { setStep(2); setErrors((current) => ({ ...current, poc: problem })); }
+    return !problem;
+  };
+
   const validate = (target: number) => {
     const next: Errors = {};
     if (target === 0) {
@@ -264,7 +280,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
       budgetMin: range?.min ?? null, budgetMax: range?.max ?? null, requestedBudget: range?.max ?? null, requestedCredits: credits,
       relationship: form.relationship || null, relationshipContext: form.relationshipContext.trim() || null,
       interests: form.interests, giftStyle: form.giftStyle || null, deliveryAddress: address.trim() || null,
-      message: form.message.trim() || null, giftPurpose: form.giftPurpose || null, specialInstructions: form.specialInstructions.trim() || null,
+      message: form.message.trim() || null, giftPurpose: form.giftPurpose || null, specialInstructions: instructions || null,
     };
     let saved: GiftRequest;
     if (draftId) saved = await mutateModule("patch", `${base}/${draftId}`, body) as GiftRequest;
@@ -292,6 +308,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
     }
     if (form.deliveryDate && form.deliveryDate < isoToday()) { setStep(0); setErrors({ deliveryDate: "The delivery date can't be in the past." }); return; }
     if (budget === "invalid" && form.budgetMode === "SPECIFIC") { setStep(0); setErrors({ budget: "Enter an amount like 50,000 or a range like 3,00,000 – 5,00,000." }); return; }
+    if (!checkPoc()) return;
     setBusy("draft");
     try {
       const saved = await persist();
@@ -303,6 +320,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   const submit = async () => {
     const bad = firstInvalidStep();
     if (bad !== undefined) { setStep(bad); return; }
+    if (!checkPoc()) return;
     setBusy("submit");
     try {
       const saved = await persist();
@@ -481,6 +499,19 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
             <Section icon={<MapPin size={24} />} title="Delivery Address" subtitle="Where should we deliver the gift?">
               {form.deliveryAddress === null && !address ? <p className="mb-3 text-sm text-muted">This recipient has no address saved. Enter where the gift should go.</p> : null}
               <AddressRow value={address} onChange={(value) => setForm({ deliveryAddress: value })} startEditing={!address} />
+            </Section>
+            <Section icon={<User size={24} />} title="Person of contact" subtitle="Optional. Who should we call about this delivery?">
+              <div className="max-w-md space-y-3">
+                <div>
+                  <Label id="gr-poc-name">Name</Label>
+                  <input id="gr-poc-name" value={form.pocName} maxLength={120} onChange={(event) => { setForm({ pocName: event.target.value }); clear("poc"); }} placeholder="Enter name" className={cn(control, "border-line")} />
+                </div>
+                <div>
+                  <Label id="gr-poc-mobile">Mobile number</Label>
+                  <ContactMobile id="gr-poc-mobile" value={form.pocMobile} onChange={(value) => { setForm({ pocMobile: value }); clear("poc"); }} />
+                </div>
+                <FieldError id="gr-poc-error" message={errors.poc} />
+              </div>
             </Section>
             <div className="grid gap-4 md:grid-cols-2">
               <Section icon={<MessageSquare size={22} />} title="Personal Message" subtitle="Add a personal note with the gift.">

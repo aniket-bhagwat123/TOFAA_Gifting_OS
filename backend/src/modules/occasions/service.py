@@ -128,7 +128,7 @@ class OccasionService:
             result = self.database.table("occasions").insert(values).select("*").execute()
         except Exception as exc:
             logger.exception("Could not create occasion")
-            raise HTTPException(status_code=409, detail="Occasion could not be created.") from exc
+            raise self._refused(exc, values["occasion_name"], "Occasion could not be created.") from exc
         if not result.data:
             raise HTTPException(status_code=409, detail="Occasion could not be created.")
         return OccasionRead.model_validate(result.data[0])
@@ -150,7 +150,7 @@ class OccasionService:
                       .eq("tenant_id", tenant_id).eq("id", occasion_id).select("*").execute())
         except Exception as exc:
             logger.exception("Could not update occasion")
-            raise HTTPException(status_code=409, detail="Occasion could not be updated.") from exc
+            raise self._refused(exc, values.get("occasion_name"), "Occasion could not be updated.") from exc
         if not result.data:
             raise HTTPException(status_code=404, detail="Occasion not found.")
         return OccasionRead.model_validate(result.data[0])
@@ -173,6 +173,13 @@ class OccasionService:
             raise HTTPException(status_code=409, detail="Occasion could not be deleted.") from exc
         if not result.data:
             raise HTTPException(status_code=404, detail="Occasion not found.")
+
+    @staticmethod
+    def _refused(exc: Exception, name: str | None, fallback: str) -> HTTPException:
+        """Says why: a client can have only one occasion with a given name, whatever its date."""
+        if name and getattr(exc, "code", None) == "23505":
+            return HTTPException(status_code=409, detail="An occasion with this name already exists.")
+        return HTTPException(status_code=409, detail=fallback)
 
     def _get_tenant_owned_occasion(self, tenant_id: str, occasion_id: str) -> None:
         result = (self.database.table("occasions").select("id")

@@ -5,7 +5,7 @@ import { ownerOf } from "@/services/all-clients";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, Gift, MoreVertical, Plus, Search, Calendar as CalendarIcon, ListFilter, Users } from "lucide-react";
+import { Eye, Gift, MoreVertical, Plus, Search, Calendar as CalendarIcon, ListFilter, Users, UsersRound } from "lucide-react";
 import { moduleConfig } from "@/features/modules/module-config";
 import { loadAllModuleRecords } from "@/features/modules/module-utils";
 import { getModuleRecords } from "@/features/modules/module.service";
@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { GiftRequestWizard } from "./gift-request-wizard";
 import { UpcomingPanel } from "./upcoming-panel";
 import { type GiftRequest, type GiftStatus, STATUS_META, STATUS_ORDER, StatusChip, budgetLabel, codeOf, day, roleShort, useTenantId } from "./shared";
+import { DidYouMean, listNames } from "@/components/ui/did-you-mean";
 
 const PAGE_SIZE = 5;
 type StatusKey = "ALL" | "UPCOMING" | GiftStatus;
@@ -82,6 +83,8 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
   const [customTo, setCustomTo] = useState("");
   const [recipientId, setRecipientId] = useState("");
   const [recipients, setRecipients] = useState<Array<{ value: string; label: string; hint?: string }>>([]);
+  const [groupId, setGroupId] = useState("");
+  const [groups, setGroups] = useState<Array<{ value: string; label: string; hint?: string }>>([]);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -106,25 +109,36 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
     return () => { cancelled = true; };
   }, [user, tenantId]);
 
+  useEffect(() => {
+    if (!tenantId) return;
+    let cancelled = false;
+    setGroupId(""); // a group belongs to one client
+    getModuleRecords(`/tenants/${tenantId}/gift-spend/groups`, {}, { ttl: 30_000 }).then((rows) => {
+      if (cancelled) return;
+      setGroups((rows as Array<{ id: string; name: string; recipientIds?: string[] }>).map((g) => ({ value: g.id, label: g.name, hint: `${g.recipientIds?.length ?? 0} people` })));
+    }).catch(() => { if (!cancelled) setGroups([]); });
+    return () => { cancelled = true; };
+  }, [tenantId]);
+
   const range = useMemo(() => dateRange(dateKey, customFrom, customTo), [dateKey, customFrom, customTo]);
   const load = useCallback(async () => {
     if (!tenantId || status === "UPCOMING") return;
     try {
-      const list = await getModuleRecords(`/tenants/${tenantId}/gift-requests`, { page, limit: PAGE_SIZE, status: status === "ALL" ? undefined : status, search: query || undefined, recipientId: recipientId || undefined, dateFrom: range.dateFrom, dateTo: range.dateTo });
+      const list = await getModuleRecords(`/tenants/${tenantId}/gift-requests`, { page, limit: PAGE_SIZE, status: status === "ALL" ? undefined : status, search: query || undefined, recipientId: recipientId || undefined, groupId: groupId || undefined, dateFrom: range.dateFrom, dateTo: range.dateTo });
       const data = list as { items: GiftRequest[]; pagination?: { totalRecords?: number; total_records?: number } };
       setItems(data.items ?? []);
       setTotal(Number(data.pagination?.totalRecords ?? data.pagination?.total_records ?? data.items?.length ?? 0));
       setError(null);
     } catch (err) { setError(getApiErrorMessage(err)); setItems([]); }
-  }, [tenantId, page, status, query, recipientId, range]);
+  }, [tenantId, page, status, query, recipientId, groupId, range]);
   useEffect(() => { setItems(null); void load(); }, [load, refresh]);
   useEffect(() => {
     if (!tenantId) return;
     getModuleRecords(`/tenants/${tenantId}/gift-requests/summary`, {}).then((summary) => setCounts(summary as { total: number; byStatus: Record<string, number> })).catch(() => setCounts({ total: 1, byStatus: {} }));
   }, [tenantId, refresh]);
 
-  const filtered = (status !== "ALL" && status !== "UPCOMING") || !!query || !!recipientId || dateKey !== "ANY";
-  const reset = () => { setStatus("ALL"); setDateKey("ANY"); setCustomFrom(""); setCustomTo(""); setRecipientId(""); setSearch(""); setQuery(""); setPage(1); };
+  const filtered = (status !== "ALL" && status !== "UPCOMING") || !!query || !!recipientId || !!groupId || dateKey !== "ANY";
+  const reset = () => { setStatus("ALL"); setDateKey("ANY"); setCustomFrom(""); setCustomTo(""); setRecipientId(""); setGroupId(""); setSearch(""); setQuery(""); setPage(1); };
   const closeWizard = () => { setWizard(null); if (startNew || searchParams.get("new") === "1") router.replace("/requests"); };
 
   if (!tenantId) return <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-base text-amber-900">{isClient ? "Your account isn't linked to an organisation yet. Please contact TOFAA." : "Choose a tenant from the “Viewing” menu at the top first."}</div>;
@@ -166,6 +180,7 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
               <input type="date" aria-label="To date" value={customTo} min={customFrom || undefined} onChange={(event) => { setCustomTo(event.target.value); setPage(1); }} className={control} />
             </div>}
             <FilterMenu icon={<Users size={16} />} label="Any recipient" searchable width="w-72" value={recipientId} options={[{ value: "", label: "Any recipient" }, ...recipients]} onChange={(value) => { setRecipientId(value); setPage(1); }} />
+            {groups.length > 0 && <FilterMenu icon={<UsersRound size={16} />} label="Any group" searchable width="w-72" triggerClassName="w-36 sm:min-w-0" value={groupId} options={[{ value: "", label: "Any group" }, ...groups]} onChange={(value) => { setGroupId(value); setPage(1); }} />}
             <FilterMenu icon={<ListFilter size={16} />} label="Any status" value={status === "ALL" ? "" : status} options={[{ value: "", label: "Any status" }, ...statusOptions.slice(1)]} onChange={(value) => { setStatus((value || "ALL") as StatusKey); setPage(1); }} />
             <Button variant="ghost" className="min-h-9 px-3 text-sm" onClick={reset} disabled={!filtered}>Reset</Button>
             </div>
@@ -179,7 +194,7 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
               </tr></thead>
               <tbody>
                 {items === null ? <tr><td colSpan={7} className="h-72 p-0"><div className="flex h-72 w-full items-center justify-center"><Spinner /></div></td></tr> : !items.length ? <tr><td colSpan={7} className="p-2">
-                  <EmptyState title={filtered ? "No requests match" : "No gift requests yet"} description={filtered ? "Try a different status, recipient or search." : "Ready to send something special? Start a gift request."} action={filtered ? <Button variant="secondary" onClick={reset}>Reset filters</Button> : undefined} />
+                  <><EmptyState title={filtered ? "No requests match" : "No gift requests yet"} description={filtered ? "Try a different status, recipient, group or search." : "Ready to send something special? Start a gift request."} action={filtered ? <Button variant="secondary" onClick={reset}>Reset filters</Button> : undefined} /><DidYouMean term={query ? search : ""} onPick={setSearch} watch={`${tenantId}|${status}|${recipientId}|${groupId}|${range.dateFrom}|${range.dateTo}`} load={() => listNames(`/tenants/${tenantId}/gift-requests`, { status: status === "ALL" ? undefined : status, recipientId: recipientId || undefined, groupId: groupId || undefined, dateFrom: range.dateFrom, dateTo: range.dateTo }, (r: GiftRequest) => [r.recipientName, r.title])} /></>
                 </td></tr> : items.map((request) => {
                   const occasion = request.occasionName ?? request.eventName;
                   const occasionDate = request.occasionDate ?? request.eventDate ?? request.deliveryDate;

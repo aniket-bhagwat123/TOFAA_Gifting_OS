@@ -33,6 +33,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { getApiErrorMessage } from "@/services/api-client";
 import { toast } from "sonner";
+import { DidYouMean } from "@/components/ui/did-you-mean";
 
 
 type ModuleDialog =
@@ -331,6 +332,9 @@ export function ModuleList({ moduleKey }: { moduleKey: string }) {
           </tbody>
         </table></HoverScrollX>
         {!loadingFirst && !filteredRows.length && emptyState}
+        {!loadingFirst && !filteredRows.length && (
+          <DidYouMean term={search} onPick={setSearch} names={rows.flatMap((row) => Object.entries(row).filter(([key, value]) => /name|title|occasion/i.test(key) && typeof value === "string").map(([, value]) => value as string))} />
+        )}
       </> : <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">{filteredRows.length ? filteredRows.flatMap((row) => Object.entries(row)).filter(([, value]) => typeof value !== "object" || value === null).map(([key, value]) => <div key={key} className="rounded-2xl border border-line/70 p-4"><p className="text-sm text-muted">{labelOf(key)}</p><p className="mt-1 break-words text-base font-semibold text-ink">{renderCell(key, value)}</p></div>) : <p className="col-span-full py-10 text-center text-sm text-muted">{entry?.status === "loading" ? "Loading…" : "Nothing to show yet."}</p>}</div>}
       {isList && totalPages > 1 && <div className={cn(table.footer, "flex-nowrap")}><p className="hidden text-sm text-muted sm:block">{total} in total</p><div className="flex w-full items-center justify-between gap-2 sm:w-auto"><Button variant="secondary" size="sm" disabled={page <= 1 || entry?.status === "loading"} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} /> Previous</Button><span className="px-2 text-sm text-muted">Page {page} of {totalPages}</span><Button variant="secondary" size="sm" disabled={page >= totalPages || entry?.status === "loading"} onClick={() => setPage((value) => value + 1)}>Next <ChevronRight size={16} /></Button></div></div>}
     </Card>

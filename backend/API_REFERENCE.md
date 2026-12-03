@@ -6493,6 +6493,94 @@ All schema property names below use the public JSON field names (camelCase unles
 }
 ```
 
+### FirstAddress {#firstaddress}
+
+The address sent with a new recipient (`POST /api/v1/tenants/{tenant_id}/recipients`). Same fields as RecipientAddress, plus an optional `label`: `PERMANENT`, `CURRENT` or `OFFICE`.
+
+```json
+{
+  "additionalProperties": false,
+  "description": "The address saved together with a new person, with its type, so it needs no second request.",
+  "properties": {
+    "addressLine1": {
+      "maxLength": 300,
+      "minLength": 3,
+      "title": "Addressline1",
+      "type": "string"
+    },
+    "addressLine2": {
+      "anyOf": [
+        {
+          "maxLength": 300,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Addressline2"
+    },
+    "city": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "City",
+      "type": "string"
+    },
+    "state": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "State"
+    },
+    "postalCode": {
+      "pattern": "^[0-9]{6}$",
+      "title": "Postalcode",
+      "type": "string"
+    },
+    "country": {
+      "default": "IN",
+      "maxLength": 2,
+      "minLength": 2,
+      "pattern": "^[A-Z]{2}$",
+      "title": "Country",
+      "type": "string"
+    },
+    "label": {
+      "anyOf": [
+        {
+          "enum": [
+            "PERMANENT",
+            "CURRENT",
+            "OFFICE"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Label"
+    }
+  },
+  "required": [
+    "addressLine1",
+    "city",
+    "postalCode"
+  ],
+  "title": "FirstAddress",
+  "type": "object"
+}
+```
+
 ### RecipientAddress {#recipientaddress}
 
 ```json
@@ -6576,7 +6664,7 @@ All schema property names below use the public JSON field names (camelCase unles
       "title": "Mobilenumber"
     },
     "address": {
-      "$ref": "#/components/schemas/RecipientAddress"
+      "$ref": "#/components/schemas/FirstAddress"
     },
     "dateOfBirth": {
       "type": "string",

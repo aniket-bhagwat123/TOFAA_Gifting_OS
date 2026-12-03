@@ -10,9 +10,10 @@ import { RequiredMark } from "@/components/ui/required-mark";
 import { cn } from "@/lib/utils";
 import { PersonChip, PersonPicker } from "./person-picker";
 import { type DuplicateFound } from "./wizard-save";
-import { type DetailsData, type Errors, LINK_TYPES, type LinkType, maxMobileDigits, MOBILE_RULES, type RecipientType, type RelationshipData, newKey } from "./wizard-types";
+import { type DetailsData, type Errors, LINK_TYPES, type LinkType, type RecipientType, type RelationshipData, newKey } from "./wizard-types";
 import { RELATIONSHIPS } from "../recipient-utils";
 import type { RecipientGroup } from "../group-sheet";
+import { PhoneField } from "@/components/ui/phone-input";
 
 const select = "min-h-[2.65rem] w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15";
 
@@ -37,29 +38,6 @@ function PhotoPicker({ name, src, onPick }: { name: string; src: string | null; 
   </div>;
 }
 
-const CODES = Object.keys(MOBILE_RULES);
-
-/** A country code and the number: "+91" takes exactly 10 digits, and the field stops there. Value is "+919876543210". */
-function MobileField({ value, error, onChange }: { value: string; error?: string; onChange: (value: string) => void }) {
-  const text = value.replace(/[\s()-]/g, "");
-  const found = [...CODES].sort((a, b) => b.length - a.length).find((c) => text.startsWith(c));
-  const code = found ?? "+91";
-  const number = found ? text.slice(found.length) : text.replace(/^\+/, "");
-  const set = (nextCode: string, nextNumber: string) => {
-    const digits = nextNumber.replace(/\D/g, "").slice(0, maxMobileDigits(nextCode));
-    onChange(digits ? `${nextCode}${digits}` : "");
-  };
-  return <div>
-    <label htmlFor="wz-mobile" className="mb-1.5 block text-sm font-medium text-ink">Mobile number<RequiredMark /></label>
-    <div className={cn("flex min-h-[2.65rem] overflow-hidden rounded-xl border bg-white focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15", error ? "border-rose-400" : "border-line")}>
-      <select aria-label="Country code" value={code} onChange={(event) => set(event.target.value, number)} className="border-r border-line bg-transparent pl-3 pr-2 text-sm text-ink outline-none">
-        {CODES.map((c) => <option key={c} value={c}>{c}</option>)}
-      </select>
-      <input id="wz-mobile" type="tel" inputMode="numeric" maxLength={maxMobileDigits(code)} placeholder="Enter mobile number" value={number} aria-invalid={!!error || undefined} onChange={(event) => set(code, event.target.value)} className="min-w-0 flex-1 bg-transparent px-3 text-sm text-ink outline-none placeholder:text-slate-400" />
-    </div>
-    {error && <p role="alert" className="mt-1.5 text-sm text-rose-600">{error}</p>}
-  </div>;
-}
 
 // ------------------------------------------------------------------------------------------ step 1
 export function DetailsStep({ data, errors, photoUrl, onChange, onPhoto, duplicates, onConfirmDifferent, confirmedDifferent, groups, groupData, onGroups }: {
@@ -73,7 +51,7 @@ export function DetailsStep({ data, errors, photoUrl, onChange, onPhoto, duplica
     <PhotoPicker name={data.name} src={photoUrl} onPick={onPhoto} />
     <div className="mt-5 grid gap-4 sm:grid-cols-2">
       <div className="sm:col-span-2"><InputField label="Full name" required placeholder="Enter full name" autoComplete="off" value={data.name} onChange={(event) => onChange({ name: event.target.value })} error={errors.name} /></div>
-      <MobileField value={data.mobile} onChange={(mobile) => onChange({ mobile })} error={errors.mobile} />
+      <PhoneField label="Mobile number" required value={data.mobile} onChange={(mobile) => onChange({ mobile })} error={errors.mobile} />
       <InputField label="Email address (optional)" type="email" placeholder="Enter email address" value={data.email} onChange={(event) => onChange({ email: event.target.value })} error={errors.email} />
       <div className="sm:col-span-2"><GroupPicker groups={groups} groupIds={groupData.groupIds} newGroupName={groupData.newGroupName} onChange={onGroups} /></div>
     </div>

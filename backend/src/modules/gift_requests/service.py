@@ -11,6 +11,7 @@ from postgrest.exceptions import APIError
 from supabase import Client
 
 from src.core import images
+from src.modules import email_notifications
 from src.core.concurrency import run_parallel
 from src.core.pagination import PaginationMeta, next_page_cursor
 from src.core.supabase import get_supabase_admin_client
@@ -143,6 +144,7 @@ class GiftRequestService:
         recipient_id: str | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
+        group_id: str | None = None,
     ) -> GiftRequestPage:
         self._require_tenant_access(tenant_id, actor)
         query = self.database.table("gift_requests").select("*", count="exact").eq("tenant_id", tenant_id)
@@ -150,12 +152,23 @@ class GiftRequestService:
             query = query.eq("status", status_filter.value)
         if recipient_id:
             query = query.eq("recipient_id", recipient_id)
+        if group_id:
+            query = query.in_("recipient_id", self._group_member_ids(tenant_id, group_id))
         if date_from:
             query = query.gte("created_at", date_from.isoformat())
         if date_to:
             query = query.lt("created_at", (date_to + timedelta(days=1)).isoformat())
         query = self._apply_search(query, tenant_id, search)
         return self._page(query, page, limit)
+
+    def _group_member_ids(self, tenant_id: str | list[str], group_id: str) -> list[str]:
+        """Who is in the group now. A group with nobody gives an id that matches no request, not "everyone"."""
+        # shortcut: the ids travel in the query address; use a database join if groups grow to many hundreds of people.
+        rows = (
+            self.database.table("spend_recipient_group_members").select("recipient_id")
+            .in_("tenant_id", [tenant_id] if isinstance(tenant_id, str) else tenant_id).eq("group_id", group_id).execute().data or []
+        )
+        return [row["recipient_id"] for row in rows] or ["00000000-0000-0000-0000-000000000000"]
 
     def summary(self, tenant_id: str, actor: UserProfileResponse) -> GiftRequestSummary:
         """Counts per status for the filter tabs."""
@@ -214,8 +227,9 @@ class GiftRequestService:
             delivery_date = payload.delivery_date
         address = (payload.delivery_address or "").strip() or None
         time_text = self._delivery_note(payload.delivery_time, payload.poc_name, payload.poc_mobile)  # shown to TOFAA with the request
+        own_notes = self._contact_notes(payload)
         if self._is_organization(tenant_id):
-            return self._send_gifts_without_credits(tenant_id, source_type, source_id, sorted(recipient_ids), rupees, title, payload.note, delivery_date, actor, address, time_text)
+            return self._send_gifts_without_credits(tenant_id, source_type, source_id, sorted(recipient_ids), rupees, title, payload.note, delivery_date, actor, address, time_text, own_notes)
         credits = credits_for(rupees)
 
         result = self._rpc("send_gifts", {
@@ -232,7 +246,7 @@ class GiftRequestService:
         }) or {}
         created = result.get("created") or []
         skipped = [str(item) for item in result.get("skipped") or []]
-        self._apply_delivery_details(tenant_id, created, address, time_text)
+        self._apply_delivery_details(tenant_id, created, address, time_text, own_notes)
         return SendGiftsResult(
             created_count=len(created),
             skipped_count=len(skipped),
@@ -252,6 +266,13 @@ class GiftRequestService:
         if poc_name:
             lines.append(f"Contact person: {poc_name.strip()}" + (f", {poc_mobile}" if poc_mobile else ""))
         return "\n".join(lines) or None
+
+    def _contact_notes(self, payload: Any) -> dict[str, str]:
+        """The note for each recipient who has their own person of contact, keyed by recipient id."""
+        return {
+            str(recipient_id): self._delivery_note(payload.delivery_time, contact.name, contact.mobile)
+            for recipient_id, contact in getattr(payload, "contacts", {}).items()
+        }
 
     def _saved_addresses(self, tenant_id: str, recipient_ids: list[str]) -> dict[str, str]:
         """Each person's default delivery address as one line of text (their address list first, then the single address on the person)."""
@@ -275,7 +296,10 @@ class GiftRequestService:
                     out[str(row["id"])] = text
         return out
 
-    def _apply_delivery_details(self, tenant_id: str, created: list[dict[str, Any]], address: str | None, time_text: str | None) -> None:
+    def _apply_delivery_details(
+        self, tenant_id: str, created: list[dict[str, Any]], address: str | None, time_text: str | None,
+        own_notes: dict[str, str] | None = None,
+    ) -> None:
         """Record where and when each newly created request should be delivered (the credit flow creates them without it)."""
         if not created:
             return
@@ -285,8 +309,9 @@ class GiftRequestService:
             where = address or saved.get(str(row["recipientId"]))
             if where:
                 values["delivery_address"] = where
-            if time_text:
-                values["special_instructions"] = time_text
+            note = (own_notes or {}).get(str(row["recipientId"]), time_text)
+            if note:
+                values["special_instructions"] = note
             if values:
                 self.database.table("gift_requests").update(values).eq("tenant_id", tenant_id).eq("id", row["id"]).execute()
 
@@ -298,7 +323,7 @@ class GiftRequestService:
     def _send_gifts_without_credits(
         self, tenant_id: str, source_type: str, source_id: str, recipient_ids: list[str], rupees: Any,
         title: str, note: str | None, delivery_date: Any, actor: UserProfileResponse,
-        address: str | None = None, time_text: str | None = None,
+        address: str | None = None, time_text: str | None = None, own_notes: dict[str, str] | None = None,
     ) -> SendGiftsResult:
         """The organisation version of send_gifts: one submitted request per person with a rupee budget, no credit checks."""
         db = self.database
@@ -321,7 +346,7 @@ class GiftRequestService:
                 "title": f"{title} gift for {p['name']}"[:180], "purpose": (note or "").strip()[:2000] or f"{title} gift",
                 "requested_budget": float(rupees), "delivery_date": str(delivery_date), "status": "SUBMITTED",
                 "delivery_address": address or saved.get(p["id"]),
-                "special_instructions": time_text,
+                "special_instructions": (own_notes or {}).get(str(p["id"]), time_text),
             } for p in todo]).execute().data or []
         return SendGiftsResult(
             created_count=len(created), skipped_count=len(taken), request_ids=[row["id"] for row in created],
@@ -673,6 +698,7 @@ class GiftRequestService:
                     "p_proposal": proposal,
                 },
             )
+        email_notifications.request_status_changed(row, actor.id)
         return self._enrich([row])[0]
 
     def _approve_without_credits(self, tenant_id: str, request_id: str, actor: UserProfileResponse, note: str | None) -> dict[str, Any]:

@@ -15,6 +15,7 @@ import { DeleteDialog } from "@/components/ui/delete-dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { inputClass } from "@/components/gift-requests/shared";
 import { SendGiftDialog, type SendGiftTarget } from "@/components/recipients/send-gift-dialog";
+import { DidYouMean } from "@/components/ui/did-you-mean";
 
 type Idea = { id: string; occasion: string; giftIdea: string; category?: string | null; giftTo: string[]; startDate?: string | null; endDate?: string | null; dateLabel?: string | null; isActive: boolean };
 type Form = { occasion: string; giftIdea: string; category: string; giftTo: string; fixedDate: boolean; startDate: string; endDate: string; isActive: boolean };
@@ -90,7 +91,7 @@ export function GiftIdeasView() {
     {error && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800"><span>We couldn&apos;t load the gift ideas. {error}</span><Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button></div>}
 
     {loading ? <div className="flex justify-center py-20"><Spinner /></div>
-      : !sections.total ? <EmptyState title="No gift ideas found" description={ideas.length ? "Try a different search or filter." : isAdmin ? "Add the first gift idea for your clients." : "TOFAA will add gift ideas here soon."} action={isAdmin && !ideas.length ? <Button onClick={() => setEditing("new")}><Plus size={16} /> Add gift idea</Button> : undefined} />
+      : !sections.total ? <><EmptyState title="No gift ideas found" description={ideas.length ? "Try a different search or filter." : isAdmin ? "Add the first gift idea for your clients." : "TOFAA will add gift ideas here soon."} action={isAdmin && !ideas.length ? <Button onClick={() => setEditing("new")}><Plus size={16} /> Add gift idea</Button> : undefined} /><DidYouMean term={search} onPick={setSearch} names={ideas.flatMap((i) => [i.occasion, i.giftIdea, i.category])} /></>
         : <div className="space-y-8">
           {sections.groups.map(([heading, list]) => <section key={heading} aria-label={heading}>
             <h2 className="mb-3 flex items-baseline gap-2 text-lg font-semibold text-ink">{heading}<span className="text-sm font-normal text-muted">{list.length} {list.length === 1 ? "idea" : "ideas"}</span></h2>

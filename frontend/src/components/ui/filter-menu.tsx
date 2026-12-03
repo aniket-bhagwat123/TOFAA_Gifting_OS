@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { DidYouMean } from "@/components/ui/did-you-mean";
 
 export type FilterOption = { value: string; label: string; hint?: string };
 
@@ -17,7 +18,7 @@ export function FilterMenu({ icon, label, value, options, onChange, searchable, 
   const shown = options.filter((option) => `${option.label} ${option.hint ?? ""}`.toLowerCase().includes(term.trim().toLowerCase()));
   return <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setTerm(""); }}>
     <PopoverTrigger asChild>
-      <button type="button" aria-label={label} aria-haspopup="listbox" className={cn("flex h-9 w-auto shrink-0 items-center sm:h-10 gap-2 rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand/25 data-[state=open]:border-brand sm:min-w-[9.5rem]", triggerClassName)}>
+      <button type="button" title={selected?.label} aria-label={label} aria-haspopup="listbox" className={cn("flex h-9 w-auto shrink-0 items-center sm:h-10 gap-2 rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-brand/25 data-[state=open]:border-brand sm:min-w-[9.5rem]", triggerClassName)}>
         <span className="text-muted">{icon}</span><span className="max-w-[9rem] flex-1 truncate text-left font-medium">{selected?.label ?? label}</span><ChevronDown size={14} className="shrink-0 text-muted" />
       </button>
     </PopoverTrigger>
@@ -29,6 +30,7 @@ export function FilterMenu({ icon, label, value, options, onChange, searchable, 
           {option.value === value && <Check size={15} className="shrink-0 text-brand" />}
         </button>)}
         {!shown.length && <p className="p-3 text-sm text-muted">No matches.</p>}
+        {!shown.length && <DidYouMean inline term={term} onPick={setTerm} names={options.map((o) => o.label)} />}
       </div>
     </PopoverContent>
   </Popover>;

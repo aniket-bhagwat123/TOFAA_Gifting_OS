@@ -33,6 +33,11 @@ class RecipientAddress(BaseModel):
     country: str = Field(default="IN", min_length=2, max_length=2, pattern=r"^[A-Z]{2}$")
 
 
+class FirstAddress(RecipientAddress):
+    """The address saved together with a new person, with its type, so it needs no second request."""
+    label: Literal["PERMANENT", "CURRENT", "OFFICE"] | None = None
+
+
 class RecipientCreate(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -43,7 +48,7 @@ class RecipientCreate(BaseModel):
 
     name: str = Field(min_length=1, max_length=200)
     mobile_number: str | None = Field(default=None, pattern=r"^\+?[1-9][0-9]{7,14}$")
-    address: RecipientAddress | None = None
+    address: FirstAddress | None = None
     date_of_birth: date | None = None
     anniversary_date: date | None = None
     email: str | None = Field(default=None, max_length=254, pattern=EMAIL_PATTERN)

@@ -4,6 +4,8 @@ The CRM decides which clients the signed-in person may see and names them in eve
 is ever returned. Drafts are left out: they are the client's own until submitted.
 """
 
+from collections import Counter
+from datetime import date, timedelta
 from typing import Any
 
 from fastapi import HTTPException
@@ -12,6 +14,7 @@ from src.core import audit
 from src.core.concurrency import run_parallel
 from src.core.config import settings
 from src.modules.crm_gifting.actors import crm_actors
+from src.modules.crm_people.groups import _all
 from src.modules.gift_requests.schemas import GiftRequestStatus
 from src.modules.gift_requests.service import gift_request_service
 from src.modules.tenants.service import tenant_service
@@ -42,20 +45,53 @@ class CrmGiftingService:
 
     def search(
         self, tenant_ids: list[str], *, status: GiftRequestStatus | None, search: str | None, page: int, limit: int,
+        group_id: str | None = None, recipient_id: str | None = None,
+        date_from: date | None = None, date_to: date | None = None,
     ) -> dict[str, Any]:
-        empty = {"items": [], "total": 0, "page": page, "limit": limit, "counts": []}
+        empty = {"items": [], "total": 0, "page": page, "limit": limit, "counts": [], "groups": [], "recipients": []}
         if not tenant_ids:
             return empty
         wanted = [status.value] if status and status.value in STATUSES else ([] if status else STATUSES)
         counts = self._counts(tenant_ids)  # one after the other: both of these use the shared worker pool inside
+        groups = self._groups(tenant_ids)
+        choices = {"counts": counts, "groups": groups, "recipients": self._recipients(tenant_ids)}
         if not wanted:  # drafts were asked for
-            return {**empty, "counts": counts}
+            return {**empty, **choices}
         query = self.db.table("gift_requests").select("*", count="exact").in_("tenant_id", tenant_ids).in_("status", wanted)
+        if group_id:  # only a group of these clients has members here
+            query = query.in_("recipient_id", self.requests._group_member_ids(tenant_ids, group_id))
+        if recipient_id:
+            query = query.eq("recipient_id", recipient_id)
+        if date_from:  # the day the request was created, as in Gifting OS's own list
+            query = query.gte("created_at", date_from.isoformat())
+        if date_to:
+            query = query.lt("created_at", (date_to + timedelta(days=1)).isoformat())
         found = self.requests._page(self.requests._apply_search(query, tenant_ids, search), page, limit)
         return {
             "items": [item.model_dump(mode="json", by_alias=True) for item in found.items],
-            "total": found.pagination.total_records, "page": page, "limit": limit, "counts": counts,
+            "total": found.pagination.total_records, "page": page, "limit": limit, **choices,
         }
+
+    def _groups(self, tenant_ids: list[str]) -> list[dict[str, Any]]:
+        """These clients' recipient groups, for the CRM's group filter."""
+        groups = _all(lambda: self.db.table("spend_recipient_groups").select("id,name,tenant_id")
+                      .in_("tenant_id", tenant_ids).order("name").order("id"))
+        members = _all(lambda: self.db.table("spend_recipient_group_members").select("group_id,recipient_id")
+                       .in_("tenant_id", tenant_ids).order("group_id").order("recipient_id"))
+        people = Counter(row["group_id"] for row in members)
+        return [{"id": g["id"], "name": g["name"], "tenantId": g["tenant_id"], "people": people[g["id"]]} for g in groups]
+
+    def _recipients(self, tenant_ids: list[str]) -> list[dict[str, Any]]:
+        """The people who have a submitted request, for the CRM's recipient filter."""
+        # shortcut: read from the requests on every search; keep a summary table if there are many thousands.
+        rows = _all(lambda: self.db.table("gift_requests").select("id,recipient_id").in_("tenant_id", tenant_ids)
+                    .in_("status", STATUSES).order("id"))
+        ids = sorted({row["recipient_id"] for row in rows if row.get("recipient_id")})
+        people = [p for start in range(0, len(ids), 150)
+                  for p in self.db.table("recipients").select("id,name,tenant_id").in_("tenant_id", tenant_ids)
+                  .in_("id", ids[start:start + 150]).execute().data or []]
+        return [{"id": p["id"], "name": p["name"], "tenantId": p["tenant_id"]}
+                for p in sorted(people, key=lambda p: str(p["name"]).lower())]
 
     def _counts(self, tenant_ids: list[str]) -> list[dict[str, Any]]:
         """Requests per status across these clients (a list, so status names survive the CRM's camelCase step)."""

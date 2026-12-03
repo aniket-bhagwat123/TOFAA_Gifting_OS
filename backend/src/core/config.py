@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     # Resend delivery for tenant invitation emails.
     RESEND_API_KEY: str | None = None
     RESEND_FROM_EMAIL: str | None = None
+    # Automatic emails to client users (gift request status, upcoming occasions). Off by default.
+    EMAIL_NOTIFICATIONS_ENABLED: bool = False
 
     # Dashboard banners are managed in TOFAA CRM and read from it server to server (its live banners with audience ALL).
     # CRM_API_URL is the CRM backend's base address, e.g. http://127.0.0.1:8000 (empty = no banners are shown).

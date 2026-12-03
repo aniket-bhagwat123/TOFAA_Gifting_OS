@@ -1,12 +1,14 @@
 "use client";
 
-import { Controller, type Control, type FieldErrors, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
+import { Controller, useWatch, type Control, type FieldErrors, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
 import type { z } from "zod";
 import type { recipientSchema } from "@/features/forms/schemas";
 import { InputField } from "@/components/ui/input-field";
 import { DatePickerField } from "@/components/ui/date-picker-field";
 import { formatCurrency } from "@/lib/utils";
 import { RELATIONSHIPS } from "./recipient-utils";
+import { PhoneField } from "@/components/ui/phone-input";
+import { PinAssist } from "@/components/ui/pin-assist";
 
 export type RecipientFormInput = z.input<typeof recipientSchema>;
 export const emptyRecipient: RecipientFormInput = { name: "", mobileNumber: "", addressLine1: "", city: "", postalCode: "", dateOfBirth: "", anniversaryDate: "", budget: "", remark: "", relationship: "", designation: "", isPrimary: false };
@@ -17,9 +19,10 @@ export function RecipientFields({ register, control, errors, setValue, budget = 
   register: UseFormRegister<RecipientFormInput>; control: Control<RecipientFormInput, unknown, any>; errors: FieldErrors<RecipientFormInput>;
   setValue: UseFormSetValue<RecipientFormInput>; budget?: string; birthdayRequired?: boolean; showBudget?: boolean;
 }) {
+  const [city, postalCode] = useWatch({ control, name: ["city", "postalCode"] });
   return <div className="grid gap-4 sm:grid-cols-2">
     <InputField label="Full name" required placeholder="Enter full name" autoComplete="off" registration={register("name")} error={errors.name?.message} />
-    <InputField label="Mobile number" required type="tel" inputMode="tel" placeholder="Enter mobile number" registration={register("mobileNumber")} error={errors.mobileNumber?.message} />
+    <Controller control={control} name="mobileNumber" render={({ field }) => <PhoneField label="Mobile number" required value={String(field.value ?? "")} onChange={field.onChange} error={errors.mobileNumber?.message} />} />
     <InputField label="Job title" placeholder="Enter job title" autoComplete="off" registration={register("designation")} error={errors.designation?.message} />
     <div className="space-y-1.5">
       <label htmlFor="relationship" className="block text-xs font-medium text-ink">Relationship</label>
@@ -32,7 +35,10 @@ export function RecipientFields({ register, control, errors, setValue, budget = 
     <Controller control={control} name="anniversaryDate" render={({ field }) => <DatePickerField id="anniversaryDate" label="Anniversary" value={String(field.value ?? "")} onChange={field.onChange} onBlur={field.onBlur} error={errors.anniversaryDate?.message} />} />
     <div className="sm:col-span-2"><InputField label="Address" required placeholder="Enter address" autoComplete="off" registration={register("addressLine1")} error={errors.addressLine1?.message} /></div>
     <InputField label="City" required placeholder="Enter city" autoComplete="off" registration={register("city")} error={errors.city?.message} />
-    <InputField label="PIN code" required inputMode="numeric" maxLength={6} placeholder="Enter PIN code" autoComplete="off" registration={register("postalCode")} error={errors.postalCode?.message} />
+    <PinAssist pin={String(postalCode ?? "")} city={String(city ?? "")} onFill={(found) => {
+      setValue("postalCode", found.pin, { shouldValidate: true, shouldDirty: true });
+      if (found.city) setValue("city", found.city, { shouldValidate: true, shouldDirty: true });
+    }}><InputField label="PIN code" required inputMode="numeric" maxLength={6} placeholder="Enter PIN code" autoComplete="off" registration={register("postalCode")} error={errors.postalCode?.message} /></PinAssist>
     <label className="flex cursor-pointer items-center gap-3 rounded-md border border-line px-3 py-2 text-sm text-ink sm:col-span-2">
       <input type="checkbox" {...register("isPrimary")} className="h-4 w-4 accent-brand" />
       <span><span className="font-medium">Primary contact</span><span className="block text-xs text-muted">Shown with a “Primary” tag in the recipients list.</span></span>

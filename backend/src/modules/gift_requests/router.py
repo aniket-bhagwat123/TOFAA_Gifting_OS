@@ -59,11 +59,13 @@ def list_gift_requests(
     recipient_id: Annotated[UUID | None, Query(alias="recipientId")] = None,
     date_from: Annotated[date | None, Query(alias="dateFrom")] = None,
     date_to: Annotated[date | None, Query(alias="dateTo")] = None,
+    group_id: Annotated[UUID | None, Query(alias="groupId")] = None,
 ) -> ApiResponse[GiftRequestPage]:
     return ApiResponse(
         data=gift_request_service.list_for_tenant(
             str(tenant_id), actor, page=page, limit=limit, status_filter=request_status, search=search,
             recipient_id=str(recipient_id) if recipient_id else None, date_from=date_from, date_to=date_to,
+            group_id=str(group_id) if group_id else None,
         ),
         message="Gift requests retrieved successfully.",
     )

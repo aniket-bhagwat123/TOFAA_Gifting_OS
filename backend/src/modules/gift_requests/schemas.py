@@ -174,6 +174,15 @@ class GiftRequestApproval(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
+class RecipientContact(BaseModel):
+    """A person of contact for one recipient's delivery."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    mobile: str | None = Field(default=None, pattern=r"^\+?[1-9][0-9]{7,14}$")
+
+
 class SendGiftsRequest(BaseModel):
     """Send gift requests for an occasion: a budget per person, plus who it is for."""
 
@@ -190,6 +199,8 @@ class SendGiftsRequest(BaseModel):
     # An optional person of contact for the delivery.
     poc_name: str | None = Field(default=None, min_length=1, max_length=120)
     poc_mobile: str | None = Field(default=None, pattern=r"^\+?[1-9][0-9]{7,14}$")
+    # Recipients who need someone else: their contact replaces the one above, for their request only.
+    contacts: dict[UUID, RecipientContact] = Field(default_factory=dict, max_length=500)
 
 
 class SendEventGiftRequest(BaseModel):

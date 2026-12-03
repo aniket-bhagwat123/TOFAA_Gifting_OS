@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from src.core import images
+from src.core.concurrency import run_parallel
 from src.core.supabase import get_supabase_admin_client
 from src.core.ttl_cache import lookups
 from src.modules.crm_people.client import crm_people
@@ -152,9 +153,8 @@ class PeopleMirror:
                    for r in db.table("recipients").select("id,avatar_url,crm_photo_path").in_("id", ids[start:start + CHUNK]).execute().data or []}
         rows = [person_row(i) for i in items]
         self._upsert_people(rows)
-        self._addresses(items)
-        self._preferences(items)
-        self._relationships(items)
+        # Three separate tables: written side by side, as the person is already in place.
+        run_parallel(lambda: self._addresses(items), lambda: self._preferences(items), lambda: self._relationships(items))
         for item in items:
             self._photo(item, current.get(str(item["id"])) or {})
         lookups.clear()  # remembered summaries and lists are now out of date

@@ -36,3 +36,5 @@ services:
         sync: false
       - key: RESEND_FROM_EMAIL
         sync: false
+      - key: EMAIL_NOTIFICATIONS_ENABLED
+        sync: false

@@ -12,6 +12,7 @@ import {
   newKey, occasionLabel, validateAddress, validateOccasion,
 } from "./wizard-types";
 import { longDate } from "../recipient-utils";
+import { PinAssist } from "@/components/ui/pin-assist";
 
 const select = "min-h-[2.65rem] w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15";
 const area = "min-h-20 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15";
@@ -164,7 +165,7 @@ export function PreferencesStep({ prefs, addresses, onPrefs, onAddresses }: {
       <div className="sm:col-span-2"><InputField label="Address" required placeholder="Enter address" value={draft.line1} onChange={(event) => setDraft({ ...draft, line1: event.target.value })} error={errors.line1} /></div>
       <div className="sm:col-span-2"><InputField label="Address line 2" placeholder="Enter address line 2" value={draft.line2} onChange={(event) => setDraft({ ...draft, line2: event.target.value })} /></div>
       <InputField label="City" required value={draft.city} onChange={(event) => setDraft({ ...draft, city: event.target.value })} error={errors.city} />
-      <InputField label="PIN code" required inputMode="numeric" maxLength={6} placeholder="Enter PIN code" value={draft.postalCode} onChange={(event) => setDraft({ ...draft, postalCode: event.target.value })} error={errors.postalCode} />
+      <PinAssist pin={draft.postalCode} city={draft.city} onFill={(found) => setDraft((current) => current && { ...current, postalCode: found.pin, ...(found.city && { city: found.city }) })}><InputField label="PIN code" required inputMode="numeric" maxLength={6} placeholder="Enter PIN code" value={draft.postalCode} onChange={(event) => setDraft({ ...draft, postalCode: event.target.value })} error={errors.postalCode} /></PinAssist>
       <div className="flex gap-2 sm:col-span-2"><Button onClick={saveAddress}>{editing ? "Update address" : "Add address"}</Button><Button variant="secondary" onClick={() => setDraft(null)}>Cancel</Button></div>
     </div> : <Button className={cn("mt-3")} variant="secondary" onClick={() => { setErrors({}); setDraft(blankAddress(!addresses.length)); }}><Plus size={16} /> Add address</Button>}
   </>;

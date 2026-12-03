@@ -29,6 +29,7 @@ import { PeopleTabs } from "@/components/modules/people-tabs";
 import { SearchInput } from "@/components/ui/search-input";
 import { RecipientsTable, type SortKey, type SortState } from "./recipients-table";
 import { type DirectoryRow, RELATIONSHIPS, type Summary, UPCOMING_OPTIONS, updatedLabel } from "./recipient-utils";
+import { DidYouMean, listNames } from "@/components/ui/did-you-mean";
 
 const PAGE_SIZES = [10, 20, 30, 40, 50, 100];
 const PAGE_SIZE_KEY = "tofaa-recipients-page-size";
@@ -292,6 +293,14 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
           <button type="button" aria-label="Delete selected recipients" title="Delete selected" disabled={busy} onClick={async () => setConfirm(await fetchSelected())} className="press flex h-8 w-8 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50 disabled:opacity-50"><Trash2 size={15} /></button>
           <button type="button" aria-label="Clear selection" onClick={() => setSelected(new Set())} className="press flex h-8 w-8 items-center justify-center rounded-lg text-ink hover:bg-black/5"><X size={16} /></button>
         </div>}
+
+        {ready && !loading && !error && !rows.length && (
+          <DidYouMean term={query ? search : ""} onPick={setSearch} watch={`${ready.recipients}|${JSON.stringify(filters)}`}
+            load={() => listNames(ready.recipients, {
+              relationship: filters.relationship || undefined, city: filters.city || undefined, groupId: filters.groupId || undefined,
+              status: filters.status || undefined, upcomingDays: filters.upcoming ? Number(filters.upcoming) : undefined,
+            }, (r: { name?: string }) => r.name)} />
+        )}
 
         <div className={cn(card, "overflow-hidden")}>
           <RecipientsTable rows={rows} loading={loading} selected={selected} onToggle={toggle} onTogglePage={togglePage} sort={sort} onSort={onSort} archivedView={archivedView} filtered={filtered} canAdd={!!ready}

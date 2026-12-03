@@ -9,11 +9,15 @@ import { ChevronDown, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { loadAllModuleRecords } from "@/features/modules/module-utils";
 import { RecipientMultiSelect } from "@/components/modules/recipient-multi-select";
-import { MOBILE_OK, normaliseMobile } from "./wizard/wizard-types";
+import { normaliseMobile } from "./wizard/wizard-types";
 import { Sheet } from "@/components/ui/sheet";
 import { DateTimePickerField } from "@/components/ui/date-time-picker-field";
 import { creditsFor, inputClass, inr, num, useTenantId } from "@/components/gift-requests/shared";
 import { useBudgetInfo } from "@/components/occasions/shared";
+import { DidYouMean } from "@/components/ui/did-you-mean";
+import { ContactMobile, contactMobileProblem } from "@/components/recipients/contact-mobile";
+import { defaultTime, slotPassed } from "@/lib/delivery-time";
+import { PinAssist } from "@/components/ui/pin-assist";
 
 /** `pickRecipients` lets the user choose the groups and people inside the dialog (used for a gift idea); `budget` and `note` pre-fill the form. */
 export type SendGiftTarget = {
@@ -47,8 +51,14 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
   const [search, setSearch] = useState("");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(today());
-  const [time, setTime] = useState("");
+  // null until the person picks or clears a time: the default (10:00 AM) is used till then.
+  const [pickedTime, setTime] = useState<string | null>(null);
+  const time = pickedTime === null || slotPassed(date, pickedTime) ? defaultTime(date) : pickedTime;
   const [poc, setPoc] = useState<{ name: string; mobile: string } | null>(null);
+  // Recipients who need a different contact from everyone else, by recipient id.
+  const [contacts, setContacts] = useState<Record<string, { name: string; mobile: string }>>({});
+  const [showContacts, setShowContacts] = useState(false);
+  const [contactSearch, setContactSearch] = useState("");
   const [saved, setSaved] = useState<Saved[]>([]);
   // "saved": each person's own saved address (one chosen address for a single person). "another": one address typed here for every delivery.
   const [where, setWhere] = useState<string>(SAVED);
@@ -60,13 +70,14 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
   const [pickedPeople, setPickedPeople] = useState<string[]>([]);
   const [showEach, setShowEach] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [titleError, setTitleError] = useState(false);
   const [sending, setSending] = useState(false);
   const [addingPerson, setAddingPerson] = useState(false);
 
   useEffect(() => {
     if (!target) return;
-    setTitle(target.pickRecipients || target.occasionId || target.event ? target.title : ""); setBudget(target.budget ? String(target.budget) : ""); setOwn({}); setSearch(""); setNote(target.note ?? ""); setError(null);
-    setPoc(null); setDate(target.date && target.date >= today() ? target.date : today()); setTime(""); setOther({ line1: "", line2: "", city: "", postalCode: "" });
+    setTitle(target.pickRecipients || target.occasionId || target.event ? target.title : ""); setBudget(target.budget ? String(target.budget) : ""); setOwn({}); setSearch(""); setNote(target.note ?? ""); setError(null); setTitleError(false);
+    setPoc(null); setContacts({}); setShowContacts(false); setContactSearch(""); setDate(target.date && target.date >= today() ? target.date : today()); setTime(null); setOther({ line1: "", line2: "", city: "", postalCode: "" });
     setPickedGroups([]); setPickedPeople([]); setShowEach(false);
     if (!target.pickRecipients) return;
     // Choosing who gets it: load the client's groups and people.
@@ -130,7 +141,7 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
   const send = async (event: React.FormEvent) => {
     event.preventDefault();
     const fixedSource = !!(target?.occasionId || target?.event);
-    if (!fixedSource && !title.trim()) { setError("Enter a title."); return; }
+    if (!fixedSource && !title.trim()) { setError(null); setTitleError(true); document.getElementById("sg-title")?.focus(); return; }
     if (!people.length) { setError("Choose at least one group or person."); return; }
     if (!date || date < today()) { setError("Pick a delivery date that is today or later."); return; }
     let deliveryAddress: string | undefined;
@@ -143,11 +154,23 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
       if (!poc.name.trim()) { setError("Enter the contact person's name."); return; }
       if (poc.mobile.trim()) {
         pocMobile = normaliseMobile(poc.mobile);
-        if (!MOBILE_OK.test(pocMobile)) { setError("Enter the contact person's mobile number like 98765 43210."); return; }
+        const wrong = contactMobileProblem(pocMobile);
+        if (wrong) { setError(`Contact person: ${wrong}`); return; }
       }
     }
     if (missing) { setError(people.length > 1 ? "Enter a budget for everyone, or a budget for each person." : "Enter a budget greater than 0."); return; }
     if (!sendList.length) { setError("Enter a budget for at least one person."); return; }
+    const ownContacts: Record<string, { name: string; mobile?: string }> = {};
+    for (const p of people.length > 1 ? sendList : []) {
+      const contact = contacts[p.id];
+      const name = contact?.name.trim() ?? "";
+      if (!contact || (!name && !contact.mobile.trim())) continue; // left blank: same as everyone
+      const mobile = contact.mobile.trim() ? normaliseMobile(contact.mobile) : undefined;
+      const wrong = mobile ? contactMobileProblem(mobile) : "";
+      const problem = !name ? "Enter the contact person's name." : wrong;
+      if (problem) { setShowContacts(true); setContactSearch(""); setError(`${p.name}'s contact: ${problem}`); return; }
+      ownContacts[p.id] = { name, mobile };
+    }
     setSending(true); setError(null);
     try {
       // One request per distinct amount, since each send uses a single budget.
@@ -170,7 +193,8 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
           id = found?.id ?? (await mutateModule("post", `/tenants/${tenantId}/occasions`, { occasionName: title.trim(), occasionDate: date }) as { id: string }).id;
         }
         for (const [amount, ids] of byAmount) {
-          const result = await mutateModule("post", `/tenants/${tenantId}/occasions/${id}/send`, { recipientIds: ids, groupIds: [], budgetPerRecipient: amount, ...details }) as Result;
+          const theirs = ids.filter((x) => ownContacts[x]).map((x) => [x, ownContacts[x]] as const);
+          const result = await mutateModule("post", `/tenants/${tenantId}/occasions/${id}/send`, { recipientIds: ids, groupIds: [], budgetPerRecipient: amount, ...details, contacts: theirs.length ? Object.fromEntries(theirs) : undefined }) as Result;
           created += result.createdCount; skipped += result.skippedCount;
         }
       }
@@ -183,6 +207,8 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
   const many = people.length > 1;
   const single = people.length === 1;
   const shown = people.filter((p) => !search.trim() || p.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const contactShown = people.filter((p) => !contactSearch.trim() || p.name.toLowerCase().includes(contactSearch.trim().toLowerCase()));
+  const contactCount = people.filter((p) => contacts[p.id]).length;
   const customCount = people.filter((p) => own[p.id] !== undefined && own[p.id].trim() !== budget.trim()).length;
   return <Sheet open={!!target} locked={sending} labelledBy="send-gift-title" className="max-w-lg" onClose={addingPerson ? () => undefined : onClose}>
     {target && <form noValidate onSubmit={send} className="space-y-5">
@@ -192,7 +218,8 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
       </div>
 
       {!target.occasionId && !target.event && <label className="block space-y-1.5 text-sm font-medium text-ink">Title
-        <input value={title} onChange={(event) => { setTitle(event.target.value); setError(null); }} placeholder="Enter title" maxLength={150} autoFocus className={inputClass} />
+        <input id="sg-title" value={title} onChange={(event) => { setTitle(event.target.value); setError(null); setTitleError(false); }} placeholder="Enter title" maxLength={150} autoFocus aria-invalid={titleError} aria-describedby={titleError ? "sg-title-error" : undefined} className={`${inputClass} ${titleError ? "!border-rose-400" : ""}`} />
+        {titleError && <span id="sg-title-error" role="alert" className="block text-sm font-normal text-rose-600">Enter a title.</span>}
       </label>}
 
       {target.pickRecipients && <div className="space-y-3">
@@ -228,6 +255,7 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
             </li>;
           })}
           {!shown.length && <li className="px-3 py-4 text-center text-sm text-muted">No recipients match.</li>}
+          {!shown.length && <li><DidYouMean term={search} onPick={setSearch} names={people.map((x) => x.name)} /></li>}
         </ul>}
       </div>}
 
@@ -252,20 +280,49 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
           <input aria-label="Address" value={other.line1} onChange={(event) => setOther({ ...other, line1: event.target.value })} placeholder="Enter address" className={`${inputClass} sm:col-span-2`} />
           <input aria-label="Address line 2" value={other.line2} onChange={(event) => setOther({ ...other, line2: event.target.value })} placeholder="Enter address line 2" className={`${inputClass} sm:col-span-2`} />
           <input aria-label="City" value={other.city} onChange={(event) => setOther({ ...other, city: event.target.value })} placeholder="Enter city" className={inputClass} />
-          <input aria-label="PIN code" inputMode="numeric" maxLength={6} value={other.postalCode} onChange={(event) => setOther({ ...other, postalCode: event.target.value })} placeholder="Enter PIN code" className={inputClass} />
+          <PinAssist pin={other.postalCode} city={other.city} onFill={(found) => setOther((current) => ({ ...current, postalCode: found.pin, ...(found.city && { city: found.city }) }))}><input aria-label="PIN code" inputMode="numeric" maxLength={6} value={other.postalCode} onChange={(event) => setOther({ ...other, postalCode: event.target.value })} placeholder="Enter PIN code" className={inputClass} /></PinAssist>
         </div>}
       </fieldset>
 
       {poc
         ? <div className="space-y-3 rounded-xl border border-line p-3">
-          <div className="flex items-center justify-between"><p className="text-sm font-medium text-ink">Person of contact <span className="font-normal text-muted">(optional)</span></p>
+          <div className="flex items-center justify-between"><p className="text-sm font-medium text-ink">Person of contact{many ? " for everyone" : ""} <span className="font-normal text-muted">(optional)</span></p>
             <button type="button" aria-label="Remove person of contact" onClick={() => setPoc(null)} className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-ink"><X size={16} /></button></div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-3">
             <input aria-label="Contact name" value={poc.name} onChange={(event) => setPoc({ ...poc, name: event.target.value })} placeholder="Enter name" maxLength={120} autoFocus className={inputClass} />
-            <input aria-label="Contact mobile number" type="tel" inputMode="tel" value={poc.mobile} onChange={(event) => setPoc({ ...poc, mobile: event.target.value })} placeholder="Enter mobile number" className={inputClass} />
+            <ContactMobile value={poc.mobile} onChange={(mobile) => { setPoc({ ...poc, mobile }); setError(null); }} />
           </div>
         </div>
         : <div><Button type="button" variant="secondary" size="sm" onClick={() => setPoc({ name: "", mobile: "" })}><Plus size={15} /> Add a POC</Button></div>}
+
+      {many && <div>
+        <button type="button" aria-expanded={showContacts} onClick={() => setShowContacts((v) => !v)} className="flex w-full flex-wrap items-center justify-between gap-2 text-left">
+          <span className="flex items-center gap-1.5 text-sm font-medium text-ink">Different contact for some recipients <ChevronDown size={16} className={`transition-transform ${showContacts ? "rotate-180" : ""}`} /></span>
+          {contactCount > 0 && <span className="text-xs text-muted">{contactCount} changed</span>}
+        </button>
+        {showContacts && people.length > 8 && <input type="search" aria-label="Search recipients for contacts" value={contactSearch} onChange={(event) => setContactSearch(event.target.value)} placeholder="Search recipients" className={`${inputClass} mt-2`} />}
+        {showContacts && <ul className="mt-2 max-h-64 divide-y divide-line/70 overflow-auto rounded-xl border border-line">
+          {contactShown.map((p) => {
+            const contact = contacts[p.id];
+            const change = (next: { name: string; mobile: string }) => { setContacts((c) => ({ ...c, [p.id]: next })); setError(null); };
+            return <li key={p.id} className="space-y-2 px-3 py-2">
+              <div className="flex min-h-9 items-center justify-between gap-3">
+                <span className="min-w-0 truncate text-sm capitalize text-ink">{p.name}</span>
+                {contact
+                  ? <button type="button" aria-label={`Remove contact for ${p.name}`} onClick={() => setContacts((c) => { const next = { ...c }; delete next[p.id]; return next; })} className="rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-ink"><X size={16} /></button>
+                  : <span className="flex shrink-0 items-center gap-3"><span className="text-xs text-muted">{poc?.name.trim() ? "Same as everyone" : "No contact"}</span>
+                    <Button type="button" variant="secondary" size="sm" aria-label={`Add contact for ${p.name}`} onClick={() => change({ name: "", mobile: "" })}><Plus size={15} /> Add contact</Button></span>}
+              </div>
+              {contact && <div role="group" aria-label={`Contact for ${p.name}`} className="space-y-2">
+                <input aria-label={`Contact name for ${p.name}`} value={contact.name} onChange={(event) => change({ ...contact, name: event.target.value })} placeholder="Enter name" maxLength={120} autoFocus className={inputClass} />
+                <ContactMobile value={contact.mobile} onChange={(mobile) => change({ ...contact, mobile })} />
+              </div>}
+            </li>;
+          })}
+          {!contactShown.length && <li className="px-3 py-4 text-center text-sm text-muted">No recipients match.</li>}
+          {!contactShown.length && <li><DidYouMean term={contactSearch} onPick={setContactSearch} names={people.map((x) => x.name)} /></li>}
+        </ul>}
+      </div>}
 
       <label className="block space-y-1.5 text-sm font-medium text-ink">Note for TOFAA <span className="font-normal text-muted">(optional)</span>
         <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={2000} placeholder="Enter note" className={inputClass} />

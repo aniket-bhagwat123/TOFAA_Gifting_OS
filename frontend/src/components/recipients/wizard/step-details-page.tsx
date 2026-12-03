@@ -5,18 +5,11 @@ import { AlertTriangle, Briefcase, Building2, Camera, CheckCircle2, ChevronDown,
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { DuplicateFound } from "./wizard-save";
-import { type DetailsData, type Errors, maxMobileDigits, type RecipientType } from "./wizard-types";
+import { type DetailsData, type Errors, type RecipientType } from "./wizard-types";
+import { PhoneInput } from "@/components/ui/phone-input";
 
-const COUNTRY_CODES = ["+91", "+1", "+44", "+971", "+65", "+61"];
 const BASE_CITIES = ["Mumbai", "Delhi", "Bengaluru", "Hyderabad", "Chennai", "Kolkata", "Pune", "Ahmedabad", "Jaipur", "Gurugram"];
 const field = "h-10 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15";
-
-/** Splits "+919876543210" into its country code and the rest, so each can sit in its own control. */
-function splitMobile(value: string): { code: string; number: string } {
-  const text = value.replace(/[\s()-]/g, "");
-  const code = [...COUNTRY_CODES].sort((a, b) => b.length - a.length).find((c) => text.startsWith(c));
-  return code ? { code, number: text.slice(code.length) } : { code: "+91", number: text.replace(/^\+/, "") };
-}
 
 function Field({ label, htmlFor, required, error, children }: { label: string; htmlFor?: string; required?: boolean; error?: string; children: ReactNode }) {
   return <div className="min-w-0">
@@ -62,11 +55,6 @@ export function DetailsStepPage({ data, errors, photoUrl, cities, onChange, onPh
   data: DetailsData; errors: Errors; photoUrl: string | null; cities: string[]; onChange: (patch: Partial<DetailsData>) => void; onPhoto: (file: File | null) => void;
   duplicates: DuplicateFound["matches"]; confirmedDifferent: boolean; onConfirmDifferent: () => void;
 }) {
-  const { code, number } = splitMobile(data.mobile);
-  const setMobile = (nextCode: string, nextNumber: string) => {
-    const digits = nextNumber.replace(/\D/g, "").slice(0, maxMobileDigits(nextCode));
-    onChange({ mobile: digits ? `${nextCode}${digits}` : "" });
-  };
   const cityList = [...new Set([...cities, ...BASE_CITIES])];
   const types: Array<{ value: RecipientType; label: string; Icon: typeof User }> = [{ value: "EXTERNAL", label: "External", Icon: Building2 }, { value: "INTERNAL", label: "Internal", Icon: User }];
   const reason = (reasonCode: string) => ({ SAME_MOBILE: "Same mobile number", SAME_EMAIL: "Same email", SAME_NAME: "Same name" }[reasonCode] ?? reasonCode);
@@ -80,15 +68,7 @@ export function DetailsStepPage({ data, errors, photoUrl, cities, onChange, onPh
             trailing={data.name.trim().length >= 2 && !errors.name ? <CheckCircle2 size={20} className="text-emerald-500" aria-label="Looks good" /> : undefined} />
         </Field>
         <Field label="Mobile Number" htmlFor="wz-mobile" error={errors.mobile}>
-          <div className={cn("flex h-10 overflow-hidden rounded-xl border bg-white transition focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/25", errors.mobile ? "border-rose-400" : "border-line")}>
-            <div className="relative flex shrink-0 items-center border-r border-line/80">
-              <select aria-label="Country code" value={code} onChange={(event) => setMobile(event.target.value, number)} className="h-full appearance-none bg-transparent pl-3 pr-8 text-[0.9375rem] text-ink outline-none" style={{ border: 0, boxShadow: "none", borderRadius: 0 }}>
-                {COUNTRY_CODES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <ChevronDown size={15} aria-hidden className="pointer-events-none absolute right-3 text-slate-500" />
-            </div>
-            <input id="wz-mobile" type="tel" inputMode="numeric" maxLength={maxMobileDigits(code)} placeholder="Enter mobile number" value={number} onChange={(event) => setMobile(code, event.target.value)} className="h-full min-w-0 flex-1 bg-transparent px-4 text-[0.9375rem] text-ink outline-none placeholder:text-slate-400" style={{ border: 0, boxShadow: "none", borderRadius: 0 }} />
-          </div>
+          <PhoneInput id="wz-mobile" value={data.mobile} onChange={(mobile) => onChange({ mobile })} invalid={!!errors.mobile} />
         </Field>
         <Field label="Email Address" htmlFor="wz-email" error={errors.email}>
           <input id="wz-email" type="email" placeholder="Enter email address" autoComplete="off" value={data.email} onChange={(event) => onChange({ email: event.target.value })} className={cn(field, errors.email && "border-rose-400")} />

@@ -5,6 +5,7 @@ POST is used for these reads because the list of allowed clients is too long for
 
 import base64
 import binascii
+from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -42,6 +43,10 @@ class Scope(BaseModel):
 class Search(Scope):
     status: GiftRequestStatus | None = None
     search: str | None = Field(default=None, max_length=100)
+    group_id: UUID | None = None
+    recipient_id: UUID | None = None
+    date_from: date | None = None
+    date_to: date | None = None
     page: int = Field(default=1, ge=1)
     limit: int = Field(default=25, ge=1, le=100)
 
@@ -58,6 +63,8 @@ class Action(Scope):
 def search(body: Search) -> dict:
     data = crm_gifting_service.search(
         [str(t) for t in body.tenant_ids], status=body.status, search=body.search, page=body.page, limit=body.limit,
+        group_id=str(body.group_id) if body.group_id else None,
+        recipient_id=str(body.recipient_id) if body.recipient_id else None, date_from=body.date_from, date_to=body.date_to,
     )
     return {"data": data, "message": "OK"}
 

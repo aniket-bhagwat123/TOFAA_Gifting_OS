@@ -7,6 +7,7 @@ import { rowsOf } from "@/features/modules/module-utils";
 import { control } from "@/components/ui/table-styles";
 import { cn } from "@/lib/utils";
 import type { PersonRef } from "./wizard-types";
+import { DidYouMean, listNames } from "@/components/ui/did-you-mean";
 
 /** Search the client's existing recipients by name and pick one. Searching happens on the server, so large lists stay fast. */
 export function PersonPicker({ endpoint, placeholder = "Search recipients…", onPick, exclude = [], label }: {
@@ -47,6 +48,9 @@ export function PersonPicker({ endpoint, placeholder = "Search recipients…", o
         : shown.length ? shown.map((option) => <button key={option.id} type="button" role="option" aria-selected={false} onClick={() => { onPick({ id: option.id, name: option.name }); setTerm(""); setOpen(false); }} className="flex min-h-9 w-full items-center justify-between gap-3 rounded-lg px-3 text-left text-sm text-ink hover:bg-slate-50">
           <span className="truncate font-medium capitalize">{option.name}</span><span className="shrink-0 text-xs text-muted">{option.hint}</span>
         </button>) : <p className="p-3 text-sm text-muted">No matching recipients.</p>}
+      {!loading && !shown.length && (
+        <DidYouMean term={term} onPick={setTerm} watch={endpoint} load={() => listNames(endpoint, { status: "ACTIVE" }, (r: { id?: string; name?: string }) => (exclude.includes(String(r.id)) ? null : r.name))} />
+      )}
     </div>}
   </div>;
 }

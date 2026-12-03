@@ -374,7 +374,7 @@ class RecipientService:
         body.pop("status", None)
         body.pop("version", None)
         if payload.address:
-            body["address"] = mapping.address_body(payload.address.model_dump(mode="json"), default=True)
+            body["address"] = mapping.address_body(payload.address.model_dump(mode="json", exclude_none=True), default=True)
         try:
             created = crm_people.call("POST", "/people", tenant_id, actor, json=body)
         except ApiError as exc:

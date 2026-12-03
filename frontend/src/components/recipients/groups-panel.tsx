@@ -19,6 +19,7 @@ import { useTenantId } from "@/components/gift-requests/shared";
 import { SendGiftDialog, type SendGiftTarget } from "./send-gift-dialog";
 import { GroupSheet, type RecipientGroup } from "./group-sheet";
 import { AddRecipientsSheet } from "./add-recipients-sheet";
+import { DidYouMean } from "@/components/ui/did-you-mean";
 
 type Row = Record<string, unknown>;
 /** The people of one open group, as fetched for exactly the IDs the group had at that moment. */
@@ -214,7 +215,7 @@ export function GroupsPanel({ embedded = false }: { embedded?: boolean } = {}) {
       </div>}
 
       {loading ? <div className="space-y-3 p-6">{[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-slate-100" />)}</div>
-        : !filtered.length ? <p className="px-6 py-12 text-center text-muted">{search ? "No groups match your search." : "No groups yet. Create one to gift many people at once."}</p>
+        : !filtered.length ? <><p className="px-6 py-12 text-center text-muted">{search ? "No groups match your search." : "No groups yet. Create one to gift many people at once."}</p><DidYouMean term={search} onPick={setSearch} names={groups.map((g) => g.name)} /></>
           : <ul>
             {filtered.map((group) => {
               const expanded = open.has(group.id);
@@ -250,7 +251,7 @@ export function GroupsPanel({ embedded = false }: { embedded?: boolean } = {}) {
 
                   {!state || state.status === "loading" ? <div className="space-y-2 rounded-xl border border-line p-4" aria-busy="true">{Array.from({ length: Math.min(group.recipientIds.length, 4) }).map((_, i) => <div key={i} className="h-10 animate-pulse rounded-lg bg-slate-100" />)}</div>
                     : state.status === "error" ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800"><span>We couldn&apos;t load these recipients. {state.error}</span><Button size="sm" variant="secondary" onClick={() => void loadMembers(group)}>Try again</Button></div>
-                      : !shown.length ? <p className="rounded-xl border border-line px-4 py-8 text-center text-muted">No recipients match your search.</p>
+                      : !shown.length ? <><p className="rounded-xl border border-line px-4 py-8 text-center text-muted">No recipients match your search.</p><DidYouMean term={memberSearch[group.id] ?? ""} onPick={(name) => setMemberSearch((current) => ({ ...current, [group.id]: name }))} names={(members[group.id]?.rows ?? []).map((r) => String(r.name ?? ""))} /></>
                         : <div className="overflow-x-auto rounded-xl border border-line">
                           <table className={`${table.root} min-w-[38rem]`}>
                             <thead className={table.head}><tr className={table.headRow}>

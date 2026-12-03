@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Search } from "lucide-react";
+import { DidYouMean } from "@/components/ui/did-you-mean";
 
 export function SearchableSelect({ name, labelId, options, value, loading, loadError, placeholder, error, required = false, onChange }: {
   name: string;
@@ -40,6 +41,7 @@ export function SearchableSelect({ name, labelId, options, value, loading, loadE
         {!required && <button type="button" role="option" aria-selected={!value} onClick={() => { onChange(""); setOpen(false); setSearch(""); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-muted hover:bg-slate-50">Clear selection</button>}
         {filteredOptions.map((option) => <button key={option.id} type="button" role="option" aria-selected={option.id === value} onClick={() => { onChange(option.id); setOpen(false); setSearch(""); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-slate-50">{option.label}</button>)}
         {!filteredOptions.length && <p className="p-3 text-sm text-muted">No matching options.</p>}
+        {!filteredOptions.length && <DidYouMean inline term={search} onPick={setSearch} names={options.map((o) => o.label)} />}
       </div>}
     </div>}
   </div>;

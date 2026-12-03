@@ -26,6 +26,7 @@ import { OccasionDetails } from "./occasion-details";
 import { StatusPill, Subject } from "./parts";
 import { useOverview } from "./use-overview";
 import { KIND_META, RANGES, SORTS, TABS, actionFor, countdownText, isoOf, type ActionKind, type OverviewItem, type Sort, type Tab } from "./types";
+import { DidYouMean, listNames } from "@/components/ui/did-you-mean";
 
 const PAGE_SIZE = 10;
 const isoDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -85,6 +86,8 @@ export function OccasionsBoard() {
   const { data, error, loading, reload } = useOverview(tenantId, params, view === "calendar" || customReady);
 
   const count = (key: Tab) => data?.counts?.[key] ?? 0;
+  // The same dates without the search, for the names to suggest.
+  const unsearched = Object.fromEntries(Object.entries({ ...params, tab: "ALL" }).filter(([key]) => key !== "q")) as Record<string, string | number>;
   const total = data?.pagination.totalRecords ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -173,6 +176,11 @@ export function OccasionsBoard() {
     </div>}
 
     {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
+
+    {q && !loading && data && !data.items.length && (
+      <DidYouMean term={text} onPick={setText} watch={`${tenantId}|${JSON.stringify(unsearched)}`}
+        load={() => listNames(`/tenants/${tenantId}/occasions/overview`, unsearched, (item: OverviewItem) => item.name)} />
+    )}
 
     {view === "calendar"
       ? <CalendarView month={month} items={data?.items ?? []} loading={loading && !data} onSelect={setSelected} onDateClick={canPlan ? (iso) => setForm({ item: null, date: iso }) : undefined} />

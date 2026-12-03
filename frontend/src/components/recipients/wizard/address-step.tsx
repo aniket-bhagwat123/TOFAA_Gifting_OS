@@ -2,6 +2,7 @@
 
 import { InputField } from "@/components/ui/input-field";
 import { type AddressItem, type Errors, type WizardData, newKey, validateAddress } from "./wizard-types";
+import { PinAssist } from "@/components/ui/pin-assist";
 
 /** Two fixed delivery addresses. They use the existing RESIDENTIAL and OTHER labels in the database, shown as Permanent and Current. */
 export const PERMANENT = "PERMANENT" as const;
@@ -39,7 +40,7 @@ function Fields({ title, label, item, disabled, errors, prefix, onChange }: {
     <div className="sm:col-span-2"><InputField label={`${title}`} disabled={disabled} placeholder="Enter address" value={value.line1} onChange={(event) => set({ line1: event.target.value })} error={errors[`${prefix}.line1`]} /></div>
     <div className="sm:col-span-2"><InputField label="Address line 2" disabled={disabled} placeholder="Enter address line 2" value={value.line2} onChange={(event) => set({ line2: event.target.value })} /></div>
     <InputField label="City" disabled={disabled} placeholder="Enter city" value={value.city} onChange={(event) => set({ city: event.target.value })} error={errors[`${prefix}.city`]} />
-    <InputField label="PIN code" disabled={disabled} inputMode="numeric" maxLength={6} placeholder="Enter PIN code" value={value.postalCode} onChange={(event) => set({ postalCode: event.target.value })} error={errors[`${prefix}.postalCode`]} />
+    <PinAssist pin={value.postalCode} city={value.city} onFill={(found) => { if (!disabled) set({ postalCode: found.pin, ...(found.city && { city: found.city }) }); }}><InputField label="PIN code" disabled={disabled} inputMode="numeric" maxLength={6} placeholder="Enter PIN code" value={value.postalCode} onChange={(event) => set({ postalCode: event.target.value })} error={errors[`${prefix}.postalCode`]} /></PinAssist>
   </div>;
 }
 

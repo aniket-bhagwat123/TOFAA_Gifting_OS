@@ -74,7 +74,7 @@ export async function loadEditData(endpoints: SaveEndpoints, row: DirectoryRow, 
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Fields that live on the recipient record itself (birthday, anniversary and the main address). */
+/** Fields that live on the recipient record itself (birthday and anniversary). Addresses are saved only by saveEditParts. */
 export function personFields(current: WizardData, original: WizardData) {
   const pick = (data: WizardData, type: string) => data.occasions.find((o) => o.type === type && !isEventKey(o.key) && (type !== "Anniversary" || !o.participants.length) && (type !== "Birthday" || isDateOfBirth(o)));
   const fields: Record<string, unknown> = {};
@@ -82,9 +82,6 @@ export function personFields(current: WizardData, original: WizardData) {
   if (birthday?.date !== was?.date) fields.dateOfBirth = birthday?.date || null;
   const [anniversary, wasAnniversary] = [pick(current, "Anniversary"), pick(original, "Anniversary")];
   if (anniversary?.date !== wasAnniversary?.date) fields.anniversaryDate = anniversary?.date || null;
-  const home = current.addresses.find((a) => a.isDefault) ?? current.addresses[0];
-  const wasHome = original.addresses.find((a) => a.isDefault) ?? original.addresses[0];
-  if (home && !same(home, wasHome)) fields.address = { addressLine1: home.line1.trim(), addressLine2: clean(home.line2) ?? undefined, city: home.city.trim(), postalCode: home.postalCode.trim(), country: "IN" };
   return fields;
 }
 
@@ -96,14 +93,17 @@ export async function saveEditParts(current: WizardData, original: WizardData, e
   const attempt = async (section: string, work: () => Promise<unknown>) => { try { await work(); } catch { failed.push(section); } };
 
   // Delivery addresses
-  const addressBody = (a: AddressItem) => ({ label: a.label, addressLine1: a.line1.trim(), addressLine2: clean(a.line2) ?? undefined, city: a.city.trim(), postalCode: a.postalCode.trim(), country: "IN", isDefault: a.isDefault });
+  // No country: an update refuses it, and a new address is India unless said otherwise.
+  const addressBody = (a: AddressItem) => ({ label: a.label, addressLine1: a.line1.trim(), addressLine2: clean(a.line2), city: a.city.trim(), postalCode: a.postalCode.trim(), isDefault: a.isDefault });
   for (const old of original.addresses.filter((a) => isAddressKey(a.key))) {
     if (!current.addresses.some((a) => a.key === old.key)) await attempt("Delivery address", () => mutateModule("delete", `${base}/addresses/${addressId(old.key)}`, undefined, undefined, SOURCE));
   }
   for (const a of [...current.addresses].sort((x, y) => Number(y.isDefault) - Number(x.isDefault))) {
     const old = original.addresses.find((o) => o.key === a.key);
-    if (!old) { if (a.line1.trim()) await attempt("Delivery address", () => mutateModule("post", `${base}/addresses`, addressBody(a), undefined, SOURCE)); }
-    else if (!same(old, a) && isAddressKey(a.key)) await attempt("Delivery address", () => mutateModule("patch", `${base}/addresses/${addressId(a.key)}`, addressBody(a), undefined, SOURCE));
+    if (old && same(old, a)) continue;
+    if (isAddressKey(a.key)) await attempt("Delivery address", () => mutateModule("patch", `${base}/addresses/${addressId(a.key)}`, addressBody(a), undefined, SOURCE));
+    // Not a stored address yet: a new one, or the person's single old-style address that was changed.
+    else if (a.line1.trim()) await attempt("Delivery address", () => mutateModule("post", `${base}/addresses`, addressBody(a), undefined, SOURCE));
   }
 
   // Preferences

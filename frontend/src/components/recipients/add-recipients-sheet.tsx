@@ -7,6 +7,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { getApiErrorMessage } from "@/services/api-client";
 import type { RecipientGroup } from "./group-sheet";
+import { DidYouMean } from "@/components/ui/did-you-mean";
 
 type Row = Record<string, unknown>;
 const cityOf = (row: Row) => String((row.address as Row | undefined)?.city ?? "");
@@ -55,7 +56,7 @@ export function AddRecipientsSheet({ group, recipients, loading, onClose, onSubm
 
       <div className="overflow-hidden rounded-xl border border-line">
         {loading ? <div className="space-y-2 p-4" aria-busy="true">{[0, 1, 2, 3].map((i) => <div key={i} className="h-10 animate-pulse rounded-lg bg-slate-100" />)}</div>
-          : !shown.length ? <p className="px-4 py-10 text-center text-muted">{!available.length ? ((recipients ?? []).length ? "Everyone is already in this group." : "No recipients yet.") : "No recipients match your search."}</p>
+          : !shown.length ? <><p className="px-4 py-10 text-center text-muted">{!available.length ? ((recipients ?? []).length ? "Everyone is already in this group." : "No recipients yet.") : "No recipients match your search."}</p><DidYouMean term={query} onPick={setQuery} names={available.map((r) => String(r.name ?? ""))} /></>
             : <>
               <label className="flex cursor-pointer items-center gap-3 border-b border-line bg-slate-50 px-4 py-2.5 text-sm font-medium text-ink">
                 <input type="checkbox" checked={allShown} onChange={toggleShown} className="h-4 w-4 accent-brand" />
