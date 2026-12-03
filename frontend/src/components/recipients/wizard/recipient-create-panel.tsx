@@ -47,8 +47,9 @@ function rowToInitial(row: DirectoryRow): WizardData {
   };
 }
 
-export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onClose, onSaved, onEdited, zIndex, doneLabel }: {
+export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onClose, onSaved, onEdited, zIndex, doneLabel, initialName }: {
   zIndex?: string; doneLabel?: string; // when opened from inside another form
+  initialName?: string; // adding: the name already typed in a search that did not find them
   open: boolean; endpoints: SaveEndpoints | null; userId?: string;
   editTarget?: DirectoryRow | null;
   onClose: () => void; onSaved: () => void; onEdited?: () => void;
@@ -71,6 +72,7 @@ export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onCl
   const [resume, setResume] = useState<{ data: WizardData; step: number; savedAt: string } | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const bodyTop = useRef<HTMLDivElement>(null);
+  const first = useRef<WizardData>(EMPTY); // what a new recipient's form opened with
   const occasionsRef = useRef<OccasionsStepHandle>(null);
   const original = useRef<WizardData>(EMPTY); // what the recipient looked like when editing started
   const [loadingProfile, setLoadingProfile] = useState(false);
@@ -88,7 +90,8 @@ export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onCl
       setData(rowToInitial(editTarget));
       setResume(null);
     } else {
-      setData(EMPTY);
+      first.current = initialName ? { ...EMPTY, details: { ...EMPTY.details, name: initialName } } : EMPTY;
+      setData(first.current);
       const draft = loadDraft(key);
       setResume(draft && hasContent(draft.data) ? draft : null);
     }
@@ -186,7 +189,7 @@ export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onCl
     if (await checkDetails()) { isEdit ? await saveEdit() : await saveNew(); }
   };
 
-  const close = () => { if (!isEdit && !result && hasContent(data)) setConfirmCancel(true); else onClose(); };
+  const close = () => { if (!isEdit && !result && hasContent(data) && !(resume && data === first.current)) setConfirmCancel(true); else onClose(); };
 
   // ── success state (add mode only) ─────────────────────────────────────────
   if (result) {

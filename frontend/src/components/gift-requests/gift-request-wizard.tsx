@@ -1,6 +1,6 @@
 "use client";
 
-import { NoPeople } from "@/components/recipients/no-people";
+import { canAddRecipient, NoPeople } from "@/components/recipients/no-people";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, FileText, Gift, Heart, Lightbulb, MapPin, MessageSquare, Pencil, Plus, ShieldCheck, Star, Target, UploadCloud, User, Users, X } from "lucide-react";
@@ -209,6 +209,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   }, [file]);
 
   const [addingPerson, setAddingPerson] = useState(false);
+  const [addRequest, setAddRequest] = useState<{ name: string } | null>(null);
   const [addingOccasion, setAddingOccasion] = useState(false);
   /** Someone added from inside this form: list them, with their dates, and choose them. */
   const personAdded = (people: Row[]) => {
@@ -399,9 +400,9 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
           <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
             <div>
               <span id="gr-recipient" className="mb-1.5 block text-sm font-medium text-ink">Who is it for?<RequiredMark /></span>
-              <SearchableSelect name="recipientId" labelId="gr-recipient" options={recipients.map((row) => ({ id: String(row.id), label: String(row.name ?? "Unnamed"), searchText: `${String((row.address as Row | undefined)?.city ?? "")} ${String(row.mobileNumber ?? "")}` }))} value={form.recipientId} loading={false} loadError={null} placeholder="Search or select a recipient" error={errors.recipientId} required onChange={(value) => { setForm({ recipientId: value, ...(form.source === "event" ? { eventId: "" } : {}), deliveryAddress: null }); clear("recipientId"); }} />
+              <SearchableSelect name="recipientId" labelId="gr-recipient" options={recipients.map((row) => ({ id: String(row.id), label: String(row.name ?? "Unnamed"), searchText: `${String((row.address as Row | undefined)?.city ?? "")} ${String(row.mobileNumber ?? "")}` }))} value={form.recipientId} loading={false} loadError={null} placeholder="Search or select a recipient" error={errors.recipientId} required onAdd={canAddRecipient(user, tenantId) ? (name) => setAddRequest({ name }) : undefined} onChange={(value) => { setForm({ recipientId: value, ...(form.source === "event" ? { eventId: "" } : {}), deliveryAddress: null }); clear("recipientId"); }} />
               <FieldError id="gr-recipient-error" message={errors.recipientId} />
-              <NoPeople tenantId={tenantId} empty={!recipients.length} link onAdded={personAdded} onOpenChange={setAddingPerson} />
+              <NoPeople tenantId={tenantId} empty={!recipients.length} link onAdded={personAdded} onOpenChange={setAddingPerson} request={addRequest} />
             </div>
             <div>
               <span id="gr-source" className="mb-1.5 block text-sm font-medium text-ink">Occasion or event<RequiredMark /></span>
