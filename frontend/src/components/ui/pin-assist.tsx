@@ -16,13 +16,16 @@ export function PinAssist({ pin, city, onFill, children, className }: {
   // The list arrives a moment after the keystroke: read the form as it is by then, not as it was.
   const latest = useRef({ city, onFill });
   latest.current = { city, onFill };
+  // A lookup that finishes after the field has closed (address already saved) must not write into the form again.
+  const shown = useRef(true);
+  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
 
   const wanted = focused || city.trim().length >= 3;
   useEffect(() => { if (wanted && !data) void loadPinData().then(setData); }, [wanted, data]);
   const matches = useMemo(() => (data && pin.length < 6 ? pinsFor(data, city, pin) : []), [data, city, pin]);
 
   const fill = (code: string) => void loadPinData().then((found) => setTimeout(() => {
-    const result = found && fillFor(found, code, latest.current.city);
+    const result = shown.current && found && fillFor(found, code, latest.current.city);
     if (result) latest.current.onFill(result);
   }));
 

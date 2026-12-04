@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 import type { UseFormRegisterReturn } from "react-hook-form";
 import { cn } from "@/lib/utils";
 import { RequiredMark } from "@/components/ui/required-mark";
@@ -12,7 +12,8 @@ type Props = InputHTMLAttributes<HTMLInputElement> & {
   trailing?: ReactNode;
 };
 export function InputField({ label, registration, error, hint, icon, trailing, className, id, required, ...props }: Props) {
-  const fieldId = id || props.name || registration?.name;
+  const generated = useId(); // so the label is tied to its box even when the caller names neither
+  const fieldId = id || props.name || registration?.name || generated;
   const describedBy = error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined;
   return (
     <div className="space-y-1">
