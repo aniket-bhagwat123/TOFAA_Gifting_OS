@@ -3,12 +3,12 @@
 import { canAddRecipient, NoPeople } from "@/components/recipients/no-people";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, FileText, Gift, Heart, IndianRupee, Lightbulb, MapPin, MessageSquare, Pencil, Plus, Star, UploadCloud, User, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, FileText, Gift, Heart, IndianRupee, Lightbulb, MapPin, Plus, Star, User, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { moduleConfig } from "@/features/modules/module-config";
 import { loadAllModuleRecords } from "@/features/modules/module-utils";
-import { clearRequestCache, getModuleRecords, mutateModule } from "@/features/modules/module.service";
-import { api, getApiErrorMessage } from "@/services/api-client";
+import { getModuleRecords, mutateModule } from "@/features/modules/module.service";
+import { getApiErrorMessage } from "@/services/api-client";
 import { Button } from "@/components/ui/button";
 import { DatePickerField } from "@/components/ui/date-picker-field";
 import { RequiredMark } from "@/components/ui/required-mark";
@@ -16,10 +16,11 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Sheet } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { GIFT_PURPOSES, GIFT_STYLES, INTERESTS, RELATIONSHIPS, type GiftRequest, budgetLabel, budgetText, codeOf, creditsFor, day, formatBudgetInput, labelFrom, parseBudget, shortDay, useTenantId } from "./shared";
+import { GIFT_STYLES, INTERESTS, RELATIONSHIPS, type GiftRequest, budgetLabel, budgetText, codeOf, creditsFor, day, formatBudgetInput, parseBudget, shortDay, useTenantId } from "./shared";
 import { normaliseMobile } from "@/components/recipients/wizard/wizard-types";
 import { contactLine, splitContact } from "@/lib/contact-note";
 import { ContactMobile, contactMobileProblem } from "@/components/recipients/contact-mobile";
+import { DeliveryAddress, type AddressOption, type NewAddress, addressTypeName, formatAddress, hasUnsavedAddress } from "./delivery-address";
 
 type Row = Record<string, unknown>;
 type Style = "PREMIUM" | "THOUGHTFUL" | "PERSONALISED";
@@ -27,26 +28,19 @@ type Form = {
   recipientId: string; source: "occasion" | "event"; occasionId: string; eventId: string; deliveryDate: string;
   budget: string;
   relationship: string; relationshipContext: string; interests: string[]; giftStyle: Style | ""; specialInstructions: string;
-  deliveryAddress: string | null; message: string; giftPurpose: string; pocName: string; pocMobile: string;
+  deliveryAddress: string | null; pocName: string; pocMobile: string;
 };
-type Errors = Partial<Record<"recipientId" | "source" | "deliveryDate" | "budget" | "relationship" | "file" | "poc", string>>;
+type Errors = Partial<Record<"recipientId" | "source" | "deliveryDate" | "budget" | "relationship" | "address" | "poc", string>>;
 
 const EMPTY: Form = {
   recipientId: "", source: "occasion", occasionId: "", eventId: "", deliveryDate: "", budget: "",
-  relationship: "", relationshipContext: "", interests: [], giftStyle: "", specialInstructions: "", deliveryAddress: null, message: "", giftPurpose: "", pocName: "", pocMobile: "",
+  relationship: "", relationshipContext: "", interests: [], giftStyle: "", specialInstructions: "", deliveryAddress: null, pocName: "", pocMobile: "",
 };
 const STEPS = ["Basic Details", "Gift Preferences", "Additional Details"];
-const FILE_TYPES = ["image/jpeg", "image/png", "application/pdf"];
-const MAX_FILE = 5 * 1024 * 1024;
 const control = "min-h-[2.65rem] w-full rounded-xl border bg-white px-3 py-2 text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15 disabled:bg-slate-50 disabled:text-slate-400";
 const today = () => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate()); };
 const isoToday = () => { const now = today(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; };
-const addressOf = (row?: Row) => {
-  const address = row?.address as Row | undefined;
-  if (!address) return "";
-  const city = [address.city, address.postalCode].filter(Boolean).join(" – ");
-  return [address.addressLine1, address.addressLine2, city, address.state].filter(Boolean).join(", ");
-};
+const addressOf = (row?: Row) => formatAddress(row?.address as Row | undefined);
 
 function Label({ id, children, required, optional }: { id: string; children: ReactNode; required?: boolean; optional?: boolean }) {
   return <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-ink">{children}{required && <RequiredMark />}{optional && <span className="ml-1 font-normal text-muted">(optional)</span>}</label>;
@@ -119,6 +113,9 @@ function NewOccasion({ tenantId, defaultDay, open, onOpenChange: setOpen, onCrea
   </>;
 }
 
+/** The recipient as their own person of contact. */
+const contactOf = (row: Row) => ({ pocName: String(row.name ?? "").slice(0, 120), pocMobile: String(row.mobileNumber ?? "") });
+
 const ignore = () => undefined; // while a recipient is being added on top
 
 export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: { requestId?: string; forTenant?: string; onClose: () => void; onChanged: () => void }) {
@@ -143,13 +140,10 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   const [dirty, setDirty] = useState(false);
   const [done, setDone] = useState<GiftRequest | null>(null);
   const [customInterest, setCustomInterest] = useState<string | null>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [savedFile, setSavedFile] = useState<GiftRequest["referenceFile"]>(null);
-  const [removeSaved, setRemoveSaved] = useState(false);
-  const [dragging, setDragging] = useState(false);
+  const [savedAddresses, setSavedAddresses] = useState<{ recipientId: string; options: AddressOption[] }>({ recipientId: "", options: [] });
+  const [requestAddress, setRequestAddress] = useState(""); // what an edited request already had
+  const [addressDraft, setAddressDraft] = useState<NewAddress | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
   const budgetInput = useRef<HTMLInputElement>(null);
   const editing = !!requestId;
 
@@ -179,9 +173,9 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
             recipientId: request.recipientId, source: request.eventId ? "event" : "occasion", occasionId: request.occasionId ?? "", eventId: request.eventId ?? "",
             deliveryDate: request.deliveryDate ?? "", budget: budgetText(request.budgetMin ?? request.requestedBudget, request.budgetMax ?? request.requestedBudget),
             relationship: request.relationship ?? "", relationshipContext: request.relationshipContext ?? "", interests: request.interests ?? [],
-            giftStyle: request.giftStyle ?? "", specialInstructions: contact.instructions, pocName: contact.name, pocMobile: contact.mobile, deliveryAddress: request.deliveryAddress ?? null, message: request.message ?? "", giftPurpose: request.giftPurpose ?? "",
+            giftStyle: request.giftStyle ?? "", specialInstructions: contact.instructions, pocName: contact.name, pocMobile: contact.mobile, deliveryAddress: request.deliveryAddress ?? null,
           });
-          setSavedFile(request.referenceFile ?? null);
+          setRequestAddress(request.deliveryAddress ?? "");
         } else {
           // Opened from "Send gift" on an upcoming birthday or event.
           const presetEvent = params.get("eventId");
@@ -199,22 +193,20 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, tenantId, requestId]);
 
-  useEffect(() => {
-    if (!file || !file.type.startsWith("image/")) { setPreview(null); return; }
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-
   const [addingPerson, setAddingPerson] = useState(false);
   const [addRequest, setAddRequest] = useState<{ name: string } | null>(null);
   const [addingOccasion, setAddingOccasion] = useState(false);
   const [occasionRequest, setOccasionRequest] = useState<{ name: string } | null>(null);
+  /** Another person has other addresses, and "same as recipient" has to follow them. */
+  const chooseRecipient = (id: string, person?: Row) => {
+    setForm({ recipientId: id, ...(form.source === "event" ? { eventId: "" } : {}), deliveryAddress: null, ...(sameContact && person ? contactOf(person) : {}) });
+    setRequestAddress(""); setAddressDraft(null); clear("recipientId", "address", "poc");
+  };
   /** Someone added from inside this form: list them, with their dates, and choose them. */
   const personAdded = (people: Row[]) => {
     const added = people.find((row) => !recipients.some((known) => known.id === row.id));
     setRecipients(people);
-    if (added) { setForm({ recipientId: String(added.id), deliveryAddress: null }); clear("recipientId"); }
+    if (added) chooseRecipient(String(added.id), added);
     void loadAllModuleRecords(`/tenants/${tenantId}/events`).then(setEvents).catch(() => undefined);
   };
   const recipient = recipients.find((row) => String(row.id) === form.recipientId);
@@ -227,18 +219,39 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   const canCreateOccasion = !!tenantId && user?.platformRole !== "SUPER_ADMIN";
   const sourceValue = form.source === "occasion" ? (form.occasionId ? `occasion:${form.occasionId}` : "") : (form.eventId ? `event:${form.eventId}` : "");
   const sourceName = String(form.source === "occasion" ? occasions.find((row) => String(row.id) === form.occasionId)?.occasionName ?? "" : events.find((row) => String(row.id) === form.eventId)?.eventName ?? "");
-  const address = form.deliveryAddress ?? addressOf(recipient);
+  useEffect(() => {
+    const id = form.recipientId;
+    if (!id || !tenantId) return;
+    let cancelled = false;
+    void getModuleRecords(`/tenants/${tenantId}/recipients/${id}/addresses`, {})
+      .then((rows) => { if (!cancelled) setSavedAddresses({ recipientId: id, options: (rows as Row[]).map((row) => ({ text: formatAddress(row), label: addressTypeName(row.label) })) }); })
+      .catch(() => undefined); // the address on the person's record is still offered
+    return () => { cancelled = true; };
+  }, [form.recipientId, tenantId]);
+  const saved = savedAddresses.recipientId === form.recipientId ? savedAddresses.options : [];
+  const known = saved.length ? saved : addressOf(recipient) ? [{ text: addressOf(recipient), label: "Saved" }] : [];
+  const address = form.deliveryAddress ?? known[0]?.text ?? "";
+  const addressOptions = [...known, ...[requestAddress, address].filter(Boolean).map((text) => ({ text, label: "On this request" }))]
+    .filter((option, index, all) => all.findIndex((other) => other.text === option.text) === index);
+  const addressAdded = (option: AddressOption) => {
+    setSavedAddresses({ recipientId: form.recipientId, options: [...known.filter((other) => other.text !== option.text), option] });
+    setForm({ deliveryAddress: option.text }); setAddressDraft(null); clear("address");
+  };
   const budget = parseBudget(form.budget);
   const credits = budget && budget !== "invalid" ? creditsFor(budget.max, unitPriceMinor) : null;
   const budgetSummary = budget && budget !== "invalid" ? budgetLabel({ budgetMin: budget.min, budgetMax: budget.max }) : "";
 
   const pocMobile = form.pocMobile.trim() ? normaliseMobile(form.pocMobile) : "";
+  const own = recipient ? contactOf(recipient) : null;
+  const sameContact = !!own?.pocName && form.pocName === own.pocName && pocMobile === (own.pocMobile ? normaliseMobile(own.pocMobile) : "");
   const instructions = [form.specialInstructions.trim(), contactLine(form.pocName, pocMobile)].filter(Boolean).join("\n");
   // The contact is optional, but what is typed must be usable.
   const pocProblem = () => pocMobile && !form.pocName.trim() ? "Enter the contact person's name."
     : contactMobileProblem(pocMobile) ? `Contact person: ${contactMobileProblem(pocMobile)}`
     : instructions.length > 500 ? "Shorten the special instructions to make room for the contact person." : undefined;
-  const checkPoc = () => {
+  /** An address typed but not saved would be silently left out. */
+  const checkDelivery = () => {
+    if (hasUnsavedAddress(addressDraft)) { setStep(2); setErrors((current) => ({ ...current, address: "Select Save address to use what you typed, or clear it." })); return false; }
     const problem = pocProblem();
     if (problem) { setStep(2); setErrors((current) => ({ ...current, poc: problem })); }
     return !problem;
@@ -265,7 +278,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
     setStep(target);
   };
 
-  /** Creates the draft (or updates it), then attaches or removes the reference file. Returns the saved request. */
+  /** Creates the draft or updates it. Returns the saved request. */
   const persist = async (): Promise<GiftRequest> => {
     const base = `/tenants/${tenantId}/gift-requests`;
     const personName = String(recipient?.name ?? "");
@@ -273,29 +286,20 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
     const range = budget && budget !== "invalid" ? budget : null;
     const body: Record<string, unknown> = {
       title: `${name} gift${personName ? ` for ${personName}` : ""}`,
-      purpose: form.giftPurpose ? `${labelFrom(GIFT_PURPOSES, form.giftPurpose)} gift for ${name.toLowerCase()}` : `A thoughtful gift for ${name.toLowerCase()}`,
+      purpose: `A thoughtful gift for ${name.toLowerCase()}`,
       recipientId: form.recipientId,
       occasionId: form.source === "occasion" ? form.occasionId : null, eventId: form.source === "event" ? form.eventId : null,
       deliveryDate: form.deliveryDate || null,
       budgetMin: range?.min ?? null, budgetMax: range?.max ?? null, requestedBudget: range?.max ?? null, requestedCredits: credits,
       relationship: form.relationship || null, relationshipContext: form.relationshipContext.trim() || null,
       interests: form.interests, giftStyle: form.giftStyle || null, deliveryAddress: address.trim() || null,
-      message: form.message.trim() || null, giftPurpose: form.giftPurpose || null, specialInstructions: instructions || null,
+      specialInstructions: instructions || null,
     };
     let saved: GiftRequest;
     if (draftId) saved = await mutateModule("patch", `${base}/${draftId}`, body) as GiftRequest;
     else {
       saved = await mutateModule("post", base, Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null))) as GiftRequest;
       setDraftId(saved.id);
-    }
-    if (file) {
-      const { data } = await api.post(`${base}/${saved.id}/reference`, file, { params: { fileName: file.name }, headers: { "Content-Type": file.type }, timeout: 60_000 });
-      clearRequestCache();
-      saved = (data?.data ?? data) as GiftRequest;
-      setFile(null); setSavedFile(saved.referenceFile ?? null);
-    } else if (removeSaved) {
-      saved = await mutateModule("delete", `${base}/${saved.id}/reference`) as GiftRequest;
-      setRemoveSaved(false);
     }
     return saved;
   };
@@ -308,7 +312,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
     }
     if (form.deliveryDate && form.deliveryDate < isoToday()) { setStep(0); setErrors({ deliveryDate: "The delivery date can't be in the past." }); return; }
     if (budget === "invalid") { setStep(0); setErrors({ budget: "Enter an amount like 50,000 or a range like 3,00,000 – 5,00,000." }); return; }
-    if (!checkPoc()) return;
+    if (!checkDelivery()) return;
     setBusy("draft");
     try {
       const saved = await persist();
@@ -320,7 +324,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   const submit = async () => {
     const bad = firstInvalidStep();
     if (bad !== undefined) { setStep(bad); return; }
-    if (!checkPoc()) return;
+    if (!checkDelivery()) return;
     setBusy("submit");
     try {
       const saved = await persist();
@@ -332,13 +336,6 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
 
   const next = () => { if (validate(step)) setStep((value) => Math.min(value + 1, 2)); };
   const requestClose = () => { if (busy) return; if (dirty && !done) { setConfirmClose(true); return; } onClose(); };
-
-  const chooseFile = (picked?: File | null) => {
-    if (!picked) return;
-    if (!FILE_TYPES.includes(picked.type)) { setErrors((current) => ({ ...current, file: "Attach a JPG, PNG or PDF file." })); return; }
-    if (picked.size > MAX_FILE) { setErrors((current) => ({ ...current, file: "That file is over 5 MB. Choose a smaller one." })); return; }
-    clear("file"); setFile(picked); setDirty(true);
-  };
 
   const content = (() => {
     if (!tenantId) return <div role="alert" className="m-8 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-base text-amber-900">{isClient ? "Your account isn't linked to an organisation yet. Please contact TOFAA." : "Choose a tenant from the “Viewing” menu at the top first."}</div>;
@@ -402,7 +399,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
           <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
             <div>
               <span id="gr-recipient" className="mb-1.5 block text-sm font-medium text-ink">Recipient<RequiredMark /></span>
-              <SearchableSelect name="recipientId" labelId="gr-recipient" options={recipients.map((row) => ({ id: String(row.id), label: String(row.name ?? "Unnamed"), searchText: `${String((row.address as Row | undefined)?.city ?? "")} ${String(row.mobileNumber ?? "")}` }))} value={form.recipientId} loading={false} loadError={null} placeholder="Search or select a recipient" error={errors.recipientId} required onAdd={canAddRecipient(user, tenantId) ? (name) => setAddRequest({ name }) : undefined} onChange={(value) => { setForm({ recipientId: value, ...(form.source === "event" ? { eventId: "" } : {}), deliveryAddress: null }); clear("recipientId"); }} />
+              <SearchableSelect name="recipientId" labelId="gr-recipient" options={recipients.map((row) => ({ id: String(row.id), label: String(row.name ?? "Unnamed"), searchText: `${String((row.address as Row | undefined)?.city ?? "")} ${String(row.mobileNumber ?? "")}` }))} value={form.recipientId} loading={false} loadError={null} placeholder="Search or select a recipient" error={errors.recipientId} required onAdd={canAddRecipient(user, tenantId) ? (name) => setAddRequest({ name }) : undefined} onChange={(value) => chooseRecipient(value, recipients.find((row) => String(row.id) === value))} />
               <FieldError id="gr-recipient-error" message={errors.recipientId} />
               <NoPeople tenantId={tenantId} empty={!recipients.length} link onAdded={personAdded} onOpenChange={setAddingPerson} request={addRequest} />
             </div>
@@ -517,11 +514,13 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
         {step === 2 && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
           <div className="space-y-4">
             <Section icon={<MapPin size={24} />} title="Delivery Address">
-              {form.deliveryAddress === null && !address ? <p className="mb-3 text-sm text-muted">This recipient has no address saved. Enter where the gift should go.</p> : null}
-              <AddressRow value={address} onChange={(value) => setForm({ deliveryAddress: value })} startEditing={!address} />
+              <DeliveryAddress key={form.recipientId} url={form.recipientId ? `/tenants/${tenantId}/recipients/${form.recipientId}/addresses` : ""} options={addressOptions} selected={address}
+                draft={addressDraft} onDraft={(draft) => { setAddressDraft(draft); setDirty(true); clear("address"); }} onSelect={(text) => { setForm({ deliveryAddress: text }); clear("address"); }} onSaved={addressAdded} />
+              <FieldError id="gr-address-error" message={errors.address} />
             </Section>
             <Section icon={<User size={24} />} title="Delivery Contact">
               <div className="max-w-md space-y-3">
+                {own?.pocName && <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm text-ink"><input type="checkbox" checked={sameContact} onChange={(event) => { setForm(event.target.checked ? own : { pocName: "", pocMobile: "" }); clear("poc"); }} className="h-4 w-4 accent-brand" />Same as recipient</label>}
                 <div>
                   <Label id="gr-poc-name">Name</Label>
                   <input id="gr-poc-name" value={form.pocName} maxLength={120} onChange={(event) => { setForm({ pocName: event.target.value }); clear("poc"); }} placeholder="Enter name" className={cn(control, "border-line")} />
@@ -533,45 +532,12 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
                 <FieldError id="gr-poc-error" message={errors.poc} />
               </div>
             </Section>
-            <div className="grid gap-4 md:grid-cols-2">
-              <Section icon={<MessageSquare size={22} />} title="Personal Message">
-                <textarea aria-label="Personal message" value={form.message} maxLength={300} rows={4} onChange={(event) => setForm({ message: event.target.value })} placeholder="Enter message" className={cn(control, "resize-none border-line")} />
-                <p className="mt-1 text-right text-xs text-muted">{form.message.length} / 300</p>
-              </Section>
-              <Section icon={<FileText size={22} />} title="Attach Reference">
-                <input ref={fileInput} type="file" accept="image/jpeg,image/png,application/pdf" className="sr-only" tabIndex={-1} aria-label="Attach reference file" onChange={(event) => { chooseFile(event.target.files?.[0]); event.target.value = ""; }} />
-                <div className="flex gap-3">
-                  <div role="button" tabIndex={0} onClick={() => fileInput.current?.click()} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); fileInput.current?.click(); } }}
-                    onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); chooseFile(event.dataTransfer.files?.[0]); }}
-                    className={cn("flex min-h-[7.5rem] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-3 text-center text-sm transition", dragging ? "border-brand bg-brand-soft" : "border-line bg-slate-50/60 hover:bg-slate-50")}>
-                    <UploadCloud size={24} className="text-brand" /><span className="text-ink">Drag &amp; drop or <span className="font-medium text-brand underline">browse</span></span><span className="text-xs text-muted">JPG, PNG or PDF (Max 5MB)</span>
-                  </div>
-                  {(file || savedFile) && <div className="relative flex h-[7.5rem] w-28 shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-line bg-white p-2 text-center">
-                    {preview ? <img src={preview} alt="Reference preview" className="h-full w-full rounded-lg object-cover" /> : <><FileText size={30} className="text-brand" /><span className="line-clamp-2 break-all text-xs text-ink">{file?.name ?? savedFile?.fileName}</span></>}
-                    <button type="button" aria-label="Remove attachment" onClick={() => { if (savedFile) setRemoveSaved(true); setFile(null); setSavedFile(null); setDirty(true); }} className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full border border-line bg-white text-muted shadow-sm hover:text-rose-600"><X size={13} /></button>
-                  </div>}
-                </div>
-                <FieldError id="gr-file-error" message={errors.file} />
-              </Section>
-              <Section icon={<Star size={22} />} title="Gift Purpose">
-                <div className="relative">
-                  <select id="gr-purpose" aria-label="Gift purpose" value={form.giftPurpose} onChange={(event) => setForm({ giftPurpose: event.target.value })} className={cn(control, "appearance-none border-line pr-10", !form.giftPurpose && "text-slate-400")}>
-                    <option value="">Select purpose</option>
-                    {GIFT_PURPOSES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                  </select>
-                  <ChevronDown size={16} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted" />
-                </div>
-              </Section>
-              <Section icon={<FileText size={22} />} title="Special Instructions">
-                <textarea aria-label="Special instructions" value={form.specialInstructions} maxLength={500} rows={2} onChange={(event) => setForm({ specialInstructions: event.target.value })} placeholder="Enter special instructions" className={cn(control, "resize-none border-line")} />
-              </Section>
-            </div>
           </div>
           <Summary rows={[
             { icon: <User size={17} />, label: "Recipient", value: String(recipient?.name ?? "") }, { icon: <Gift size={17} />, label: "Occasion", value: sourceName },
             { icon: <CalendarDays size={16} />, label: "Delivery Date", value: form.deliveryDate ? day(form.deliveryDate) : "" }, { icon: <span className="text-base font-bold">₹</span>, label: "Gift Budget", value: budgetSummary },
             { icon: <Users size={17} />, label: "Relationship", value: form.relationship },
-            { icon: <Star size={17} />, label: "Gift Style", value: GIFT_STYLES.find((item) => item.value === form.giftStyle)?.label }, { icon: <MessageSquare size={17} />, label: "Message", value: form.message.trim() },
+            { icon: <Star size={17} />, label: "Gift Style", value: GIFT_STYLES.find((item) => item.value === form.giftStyle)?.label },
           ]} />
         </div>}
       </div>
@@ -581,7 +547,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
         <div className="flex gap-2 sm:gap-3">
           <Button variant="secondary" disabled={!!busy} onClick={() => void saveDraft()}>{busy === "draft" ? "Saving…" : "Save draft"}</Button>
           {step < 2 ? <Button type="submit" disabled={!!busy}>Next <ArrowRight size={17} /></Button>
-            : <Button type="submit" disabled={!!busy}>{busy === "submit" ? "Submitting…" : <>Submit<span className="hidden sm:inline">to TOFAA</span></>} <ArrowRight size={17} /></Button>}
+            : <Button type="submit" disabled={!!busy}>{busy === "submit" ? "Submitting…" : "Submit"} <ArrowRight size={17} /></Button>}
         </div>
       </footer>
     </form>}
@@ -596,15 +562,4 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
     </div>
   </Sheet>
   </>;
-}
-
-/** The delivery address with a Change button that turns it into an editable box. */
-function AddressRow({ value, onChange, startEditing }: { value: string; onChange: (value: string) => void; startEditing: boolean }) {
-  const [editing, setEditing] = useState(startEditing);
-  return <div className="flex items-start gap-3 rounded-xl border border-line bg-white px-4 py-3">
-    <MapPin size={18} className="mt-1 shrink-0 text-muted" />
-    {editing ? <textarea autoFocus aria-label="Delivery address" value={value} rows={2} maxLength={600} onChange={(event) => onChange(event.target.value)} placeholder="Enter address" className="min-h-14 w-full resize-none bg-transparent text-sm text-ink outline-none" />
-      : <p className="min-w-0 flex-1 break-words py-1 text-sm text-ink">{value}</p>}
-    <Button size="sm" variant="secondary" onClick={() => setEditing((current) => !current)}>{editing ? <><Check size={14} /> Done</> : <><Pencil size={14} /> Change</>}</Button>
-  </div>;
 }
