@@ -224,6 +224,7 @@ def _recipient_line(headline: str, tail: str) -> Callable[[dict[str, Any]], tupl
 SPECIFIC: dict[tuple[tuple[str, ...], str], Callable[[dict[str, Any]], tuple[str, str] | None]] = {
     (("gift-requests",), "POST"): _request_line("created"),
     (("gift-requests",), "PATCH"): _request_line("updated"),
+    (("gift-requests", "delivery"), "PATCH"): _proposal_line("Delivery details changed for the {subject}"),
     (("gift-requests", "submit"), "POST"): _request_line("submitted"),
     (("gift-requests", "cancel"), "POST"): _request_line("cancelled"),
     (("gift-requests", "approve"), "POST"): _proposal_line("Gift proposal for {who} approved"),
@@ -277,6 +278,7 @@ RULES: dict[tuple[tuple[str, ...], str], tuple[str, str, str]] = {
     (("gift-spend", "events", "budget"), "PUT"): ("budget", "Event budget set", "A budget was set for an event."),
     (("gift-requests",), "POST"): ("requests", "Gift request created", "A new gift request was started."),
     (("gift-requests",), "PATCH"): ("requests", "Gift request updated", "A gift request was updated."),
+    (("gift-requests", "delivery"), "PATCH"): ("requests", "Delivery details changed", "The delivery details of a gift request were changed."),
     (("gift-requests",), "DELETE"): ("requests", "Gift request deleted", "A gift request was deleted."),
     (("gift-requests", "submit"), "POST"): ("requests", "Gift request submitted", "A gift request was submitted to TOFAA."),
     (("gift-requests", "cancel"), "POST"): ("requests", "Gift request cancelled", "A gift request was cancelled."),

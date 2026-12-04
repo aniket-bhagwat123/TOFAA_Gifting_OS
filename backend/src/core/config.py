@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     # Leave it unset and that endpoint answers 404.
     BOOTSTRAP_SECRET: str | None = None
 
+    # Local development only: use the key and address in .env, not the ones saved in the (shared) database.
+    CONNECTION_USE_ENV: bool = False
+    # Microsoft Graph mail. When all four are set it is used instead of Resend. Keep the secret out of Git.
+    MS_TENANT_ID: str = ""
+    MS_CLIENT_ID: str = ""
+    MS_CLIENT_SECRET: str = ""
+    MS_SENDER_EMAIL: str = ""
     # Resend delivery for tenant invitation emails.
     RESEND_API_KEY: str | None = None
     RESEND_FROM_EMAIL: str | None = None

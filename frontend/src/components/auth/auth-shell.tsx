@@ -20,7 +20,7 @@ export const Logo = ({ tone = "dark" }: { tone?: "light" | "dark" }) => (
  */
 export function AuthShell({ title, subtitle, children, footer }: Props) {
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-canvas lg:grid lg:grid-cols-2">
+    <div className="own-colors flex min-h-[100dvh] flex-col bg-canvas lg:grid lg:grid-cols-2">
       {/* brand panel */}
       <aside className="relative overflow-hidden bg-[#0B2B24] text-white max-sm:hidden">
         {/* soft light swells, like the reference */}

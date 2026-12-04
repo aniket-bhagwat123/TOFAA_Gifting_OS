@@ -13,6 +13,7 @@ import { useAppDispatch } from "@/store/hooks";
 import { loadCurrentUser } from "@/features/auth/auth.slice";
 import { authService } from "@/features/auth/auth.service";
 import { getApiErrorMessage } from "@/services/api-client";
+import { forgetBrand } from "@/lib/brand-cache";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/password";
 
 /** Recovery links from email arrive as #access_token=…&refresh_token=…; keep that session so the update call is authenticated. */
@@ -21,6 +22,7 @@ function adoptSessionFromLink() {
   const access = hash.get("access_token");
   const refresh = hash.get("refresh_token");
   if (access && refresh) {
+    forgetBrand(); // the link may belong to another account than the last one here
     window.localStorage.setItem("tofaa-session", JSON.stringify({ access_token: access, refresh_token: refresh }));
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }

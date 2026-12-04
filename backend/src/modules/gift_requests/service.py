@@ -18,6 +18,7 @@ from src.core.supabase import get_supabase_admin_client
 from src.modules.auth.rbac import Permission, Role, require_permission
 from src.modules.auth.schemas import UserProfileResponse
 from src.modules.gift_requests.schemas import (
+    GiftDeliveryUpdate,
     GiftRequestCreate,
     GiftRequestEventPage,
     GiftRequestEventRead,
@@ -56,6 +57,8 @@ EDITABLE_STATUSES = ("DRAFT", "NEEDS_INFO")
 # Where a request is considered "still open" (not finished or cancelled).
 OPEN_STATUSES = ["SUBMITTED", "IN_REVIEW", "NEEDS_INFO", "PROPOSAL_READY"]
 FULFILMENT_STATUSES = ["CONFIRMED", "IN_PROGRESS", "DISPATCHED"]
+# Delivery date and address can still change after submitting, until the request is confirmed. The same for everyone.
+DELIVERY_EDITABLE = ("SUBMITTED", "IN_REVIEW", "NEEDS_INFO", "PROPOSAL_READY")
 STAFF_ACTIONS = {"start_review", "request_info", "publish_proposal", "reject", "start_fulfilment", "dispatch", "deliver"}
 SUBMIT_LABELS = {
     "recipient_id": "who the gift is for",
@@ -601,6 +604,54 @@ class GiftRequestService:
         if not result.data:
             raise HTTPException(status_code=409, detail="Gift request changed state and cannot be edited.")
         return self._enrich([result.data[0]])[0]
+
+    def change_delivery(
+        self, tenant_id: str, request_id: str, payload: GiftDeliveryUpdate, actor: UserProfileResponse,
+    ) -> GiftRequestRead:
+        require_permission(actor, Permission.GIFT_REQUEST_UPDATE)
+        tenant_service.require_context(tenant_id, actor, write=True)
+        row = self._get_row(tenant_id, request_id)
+        return self._enrich([self._apply_delivery_change(row, payload, actor)])[0]
+
+    def _apply_delivery_change(
+        self, row: dict[str, Any], payload: GiftDeliveryUpdate, actor: UserProfileResponse,
+    ) -> dict[str, Any]:
+        """Change the date and/or address and write who changed what into the history. The caller has checked access."""
+        status = row["status"]
+        if status not in DELIVERY_EDITABLE:
+            raise HTTPException(status_code=409, detail="Delivery details can no longer be changed for this request.")
+
+        values: dict[str, Any] = {}
+        changes: list[str] = []
+        old_date = str(row.get("delivery_date") or "")[:10]
+        new_date = payload.delivery_date.isoformat() if payload.delivery_date else None
+        if new_date and new_date != old_date:
+            self._check_delivery_date(new_date)  # only a changed date: an address fix on a late request still saves
+            values["delivery_date"] = new_date
+            before = f"{date.fromisoformat(old_date):%d %b %Y}" if old_date else "not set"
+            changes.append(f"Delivery date: {before} \u2192 {payload.delivery_date:%d %b %Y}")
+        old_address = row.get("delivery_address") or ""
+        if payload.delivery_address and payload.delivery_address != old_address:
+            values["delivery_address"] = payload.delivery_address
+            changes.append(f"Delivery address: {old_address or 'not set'} \u2192 {payload.delivery_address}")
+        if not values:
+            raise HTTPException(status_code=422, detail="Nothing was changed.")
+
+        tenant_id, request_id = str(row["tenant_id"]), str(row["id"])
+        updated = (
+            self.database.table("gift_requests").update(values)
+            .eq("tenant_id", tenant_id).eq("id", request_id).eq("status", status).execute().data or []
+        )
+        if not updated:
+            raise HTTPException(status_code=409, detail="This request has just moved on. Reload and try again.")
+        note = "\n".join([*changes, *([f"Reason: {payload.reason}"] if payload.reason else [])])
+        # Same from and to status marks a delivery change, not a workflow step.
+        self.database.table("gift_request_events").insert({
+            "tenant_id": tenant_id, "gift_request_id": request_id, "from_status": status, "to_status": status,
+            "actor_user_id": actor.id, "note": note,
+        }).execute()
+        email_notifications.delivery_changed(updated[0], actor.id, changes)
+        return updated[0]
 
     def transition(
         self,

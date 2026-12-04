@@ -1,12 +1,13 @@
-"""Branded tenant invitation email delivery through the Resend Python SDK."""
+"""Branded account emails: Microsoft Graph when it is set up, otherwise the Resend SDK."""
 
 import html
 import logging
 
 from fastapi import HTTPException
 
+from src.core import graph_mail
 from src.core.config import settings
-from src.core.email_layout import render
+from src.core.email_layout import render, with_font
 
 logger = logging.getLogger(__name__)
 
@@ -14,6 +15,8 @@ logger = logging.getLogger(__name__)
 class UserEmailService:
     @staticmethod
     def ensure_configured() -> None:
+        if graph_mail.configured():
+            return
         missing = [
             name
             for name, value in (
@@ -42,17 +45,7 @@ class UserEmailService:
         idempotency_key: str,
     ) -> None:
         self.ensure_configured()
-        try:
-            import resend
-            from resend.exceptions import ResendError
-        except ImportError as exc:
-            logger.exception("Resend SDK is unavailable")
-            raise HTTPException(
-                status_code=503,
-                detail="Resend SDK is not installed. Run `uv sync` in the backend directory.",
-            ) from exc
         site = settings.FRONTEND_URL.rstrip("/")
-        resend.api_key = settings.RESEND_API_KEY
         params = {
             "from": settings.RESEND_FROM_EMAIL,
             "to": [email],
@@ -68,6 +61,23 @@ class UserEmailService:
                 reason="TOFAA Gifting OS · Account security email. If you weren’t expecting this account, contact your administrator.",
             ),
         }
+        if graph_mail.configured():
+            try:
+                graph_mail.send(email, params["subject"], params["html"])
+            except graph_mail.MailError as exc:
+                logger.error("Invitation email failed: %s", exc)
+                raise HTTPException(status_code=503, detail="Microsoft could not send the invitation email. Check the mail settings.") from exc
+            return
+        try:
+            import resend
+            from resend.exceptions import ResendError
+        except ImportError as exc:
+            logger.exception("Resend SDK is unavailable")
+            raise HTTPException(
+                status_code=503,
+                detail="Resend SDK is not installed. Run `uv sync` in the backend directory.",
+            ) from exc
+        resend.api_key = settings.RESEND_API_KEY
         options = {"idempotency_key": idempotency_key}
         try:
             resend.Emails.send(params, options)
@@ -91,19 +101,17 @@ class UserEmailService:
 
     @staticmethod
     def is_configured() -> bool:
-        return bool(settings.RESEND_API_KEY and settings.RESEND_FROM_EMAIL)
+        return graph_mail.configured() or bool(settings.RESEND_API_KEY and settings.RESEND_FROM_EMAIL)
 
     def send_password_reset(self, *, email: str, reset_url: str) -> None:
         """The branded "Reset your password" email, sent by us so it looks the same everywhere."""
         self.ensure_configured()
-        import resend
-
         site = settings.FRONTEND_URL.rstrip("/")
         safe_email = html.escape(email, quote=True)
         safe_url = html.escape(reset_url, quote=True)
         body = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Reset your TOFAA password</title></head>
-<body style="margin:0;background:#F5F7F9;font-family:Inter,'Segoe UI',Arial,Helvetica,sans-serif;color:#161B26">
+<body style="margin:0;background:#F5F7F9;color:#161B26">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">Use the link inside to choose a new TOFAA password. It expires in one hour.</div>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F5F7F9;padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="560" cellspacing="0" cellpadding="0" style="width:100%;max-width:560px;background:#fff;border:1px solid #E3E5EB;border-radius:16px;overflow:hidden">
@@ -125,6 +133,12 @@ class UserEmailService:
 </td></tr>
 <tr><td bgcolor="#F5F7F9" style="padding:18px 36px;background:#F5F7F9;color:#5E6678;font-size:11px;line-height:1.5;border-top:1px solid #E3E5EB">TOFAA Gifting OS · This is an account security email. Please do not share this link.</td></tr>
 </table></td></tr></table></body></html>"""
+        body = with_font(body)
+        if graph_mail.configured():
+            graph_mail.send(email, "Reset your TOFAA Gifting OS password", body)
+            return
+        import resend
+
         resend.api_key = settings.RESEND_API_KEY
         resend.Emails.send({
             "from": settings.RESEND_FROM_EMAIL,

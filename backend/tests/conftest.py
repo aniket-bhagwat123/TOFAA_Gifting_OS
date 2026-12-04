@@ -59,3 +59,11 @@ async def async_client() -> AsyncGenerator[AsyncClient, None]:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
+
+
+@pytest.fixture(autouse=True)
+def _no_real_mail(monkeypatch):
+    """The developer's .env holds a working mail secret: tests start with Microsoft mail switched off."""
+    from src.core.config import settings
+
+    monkeypatch.setattr(settings, "MS_CLIENT_SECRET", "")

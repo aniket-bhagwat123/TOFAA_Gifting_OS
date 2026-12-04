@@ -1,5 +1,6 @@
 import { api } from "@/services/api-client";
 import { endpoints } from "@/services/endpoints";
+import { forgetBrand } from "@/lib/brand-cache";
 import { clearRequestCache } from "@/features/modules/module.service";
 import type { AuthMeResponse, LoginResponse, AuthSession } from "@/types/api";
 
@@ -12,7 +13,10 @@ async function fetchMe() {
 export const authService = {
   async login(payload: { email: string; password: string }) {
     const { data } = await api.post<LoginResponse>(endpoints.auth.login, payload);
-    if (typeof window !== "undefined" && data.session) window.localStorage.setItem("tofaa-session", JSON.stringify(data.session));
+    if (typeof window !== "undefined" && data.session) {
+      forgetBrand(); // the last person's client colour must not paint this sign-in
+      window.localStorage.setItem("tofaa-session", JSON.stringify(data.session));
+    }
     return data;
   },
   /** Asked twice at the same moment (React runs effects twice in development), it calls the server once. */

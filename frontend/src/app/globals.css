@@ -3,7 +3,8 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+/* .own-colors: TOFAA's own screens (sign-in, password) keep this colour even if a client's is still set on the page. */
+:root, .own-colors {
   color-scheme: light;
   /* The app's own colour (#0B6B57). lib/use-client-branding.ts overrides these for a client's team. */
   --brand: 11 107 87; --brand-dark: 8 87 70; --brand-soft: 230 242 239;

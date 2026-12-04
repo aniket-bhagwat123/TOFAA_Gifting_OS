@@ -225,7 +225,7 @@ export function ClientCreateSheet({
   // Validate and return false if there are errors
   const validate = (): boolean => {
     const cErrors: Partial<Record<keyof ClientFields, string>> = {};
-    if (!client.name.trim()) cErrors.name = "Client name is required.";
+    if (!client.name.trim()) cErrors.name = "Company name is required.";
     setClientErrors(cErrors);
 
     let userValid = true;
@@ -429,7 +429,7 @@ export function ClientCreateSheet({
         </div>
         <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-slate-50/60 px-3 py-2.5">
           <input type="checkbox" checked={showName} onChange={(e) => setShowName(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-brand" />
-          <span><span className="block text-sm font-medium text-ink">Show client name in sidebar</span><span className="block text-xs text-muted">The name under the logo, seen by this client's team after signing in.</span></span>
+          <span><span className="block text-sm font-medium text-ink">Show company name in sidebar</span><span className="block text-xs text-muted">The name under the logo, seen by this client's team after signing in.</span></span>
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
           {!isEdit && (
@@ -442,8 +442,8 @@ export function ClientCreateSheet({
             </div>
           )}
           <div className="space-y-1.5 sm:col-span-2">
-            <label className="block text-sm font-medium text-ink">Name <RequiredMark /></label>
-            <input value={client.name} onChange={(e) => setC("name", e.target.value)} placeholder="Enter client name" className={clientErrors.name ? fErr : f} />
+            <label className="block text-sm font-medium text-ink">Company Name <RequiredMark /></label>
+            <input value={client.name} onChange={(e) => setC("name", e.target.value)} placeholder="Enter company name" className={clientErrors.name ? fErr : f} />
             {clientErrors.name && <p className="text-sm text-rose-600">{clientErrors.name}</p>}
           </div>
           <div className="space-y-1.5">

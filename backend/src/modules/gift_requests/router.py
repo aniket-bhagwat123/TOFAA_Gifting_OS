@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from src.core.schema import ApiResponse
 from src.modules.auth.dependencies import CurrentUserDep
 from src.modules.gift_requests.schemas import (
+    GiftDeliveryUpdate,
     GiftProposalUpdate,
     GiftRequestAction,
     GiftRequestApproval,
@@ -157,6 +158,22 @@ def update_gift_request(
     return ApiResponse(
         data=gift_request_service.update(str(tenant_id), str(request_id), payload, actor),
         message="Gift request draft updated.",
+    )
+
+
+@router.patch(
+    "/tenants/{tenant_id}/gift-requests/{request_id}/delivery",
+    response_model=ApiResponse[GiftRequestRead],
+)
+def update_gift_delivery(
+    tenant_id: UUID,
+    request_id: UUID,
+    payload: Annotated[GiftDeliveryUpdate, Body()],
+    actor: CurrentUserDep,
+) -> ApiResponse[GiftRequestRead]:
+    return ApiResponse(
+        data=gift_request_service.change_delivery(str(tenant_id), str(request_id), payload, actor),
+        message="Delivery details updated.",
     )
 
 

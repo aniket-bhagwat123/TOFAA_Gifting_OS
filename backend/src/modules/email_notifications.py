@@ -12,19 +12,21 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from src.core import graph_mail
 from src.core.config import settings
 from src.core.email_layout import render
 from src.core.supabase import get_supabase_admin_client
 from src.modules.users.email import user_email_service
 
 log = logging.getLogger(__name__)
-_outbox = ThreadPoolExecutor(max_workers=1, thread_name_prefix="email")  # one at a time: Resend limits the rate
+_outbox = ThreadPoolExecutor(max_workers=1, thread_name_prefix="email")  # one at a time: providers limit the rate
 IST = timezone(timedelta(hours=5, minutes=30))
 DAYS_AHEAD = 7
 SEND_FROM_HOUR = 8
 EVERY_SECONDS = 60 * 60
 MAX_LINES = 40
 PAGE = 1000
+REMINDER_ROW = "occasion_reminders"  # in integration_settings: the last day reminders went out
 
 STATUS_WORDS = {
     "IN_REVIEW": "is being reviewed",
@@ -57,20 +59,25 @@ NEXT_STEPS = {
 
 
 def _send(to: str, subject: str, path: str, key: str, *, button: str, **content) -> None:
-    import resend
-
     site = settings.FRONTEND_URL.rstrip("/")
     body = render(button=(button, site + path), logo_url=f"{site}/icons/icon-192.png",
                   footer="TOFAA Gifting OS · Automatic notification", **content)
-    resend.api_key = settings.RESEND_API_KEY
+    subject = " ".join(subject.split())
+    graph = graph_mail.configured()
     try:
-        resend.Emails.send(
-            {"from": settings.RESEND_FROM_EMAIL, "to": [to], "subject": " ".join(subject.split()), "html": body},
-            {"idempotency_key": key},  # Resend drops a repeat of the same key for 24 hours
-        )
+        if graph:
+            graph_mail.send(to, subject, body)
+        else:
+            import resend
+
+            resend.api_key = settings.RESEND_API_KEY
+            resend.Emails.send(
+                {"from": settings.RESEND_FROM_EMAIL, "to": [to], "subject": subject, "html": body},
+                {"idempotency_key": key},  # Resend drops a repeat of the same key for 24 hours
+            )
     except Exception:  # noqa: BLE001
         log.warning("notification email failed: %s", key, exc_info=True)
-    time.sleep(0.6)
+    time.sleep(graph_mail.PAUSE_SECONDS if graph else 0.6)
 
 
 def request_status_changed(row: dict[str, Any], actor_id: str) -> None:
@@ -78,6 +85,33 @@ def request_status_changed(row: dict[str, Any], actor_id: str) -> None:
     if not enabled() or str(row.get("created_by_user_id")) == str(actor_id) or row.get("status") not in STATUS_WORDS:
         return
     _outbox.submit(_tell_requester, dict(row))
+
+
+def delivery_changed(row: dict[str, Any], actor_id: str, changes: list[str]) -> None:
+    """Tell the client user who raised the request when someone else changes where or when it is delivered."""
+    if not enabled() or str(row.get("created_by_user_id")) == str(actor_id):
+        return
+    _outbox.submit(_tell_delivery, dict(row), list(changes))
+
+
+def _tell_delivery(row: dict[str, Any], changes: list[str]) -> None:
+    try:
+        found = (
+            get_supabase_admin_client().table("profiles").select("email,full_name")
+            .eq("id", row["created_by_user_id"]).eq("role", "CLIENT").eq("is_active", True).execute().data
+        )
+        if not found:
+            return
+        _send(
+            found[0]["email"], f'Delivery details changed for "{row["title"]}".', f"/requests/{row['id']}",
+            f"request/{row['id']}/delivery/{row.get('updated_at')}",
+            button="View request", eyebrow="Gift request update", heading="Delivery details changed",
+            name=found[0].get("full_name"), intro=["The delivery details of a gift request you raised were changed.", *changes],
+            details=[("Request ID", row.get("request_code")), ("Request", row["title"]), ("Deliver by", _day(row.get("delivery_date")))],
+            note="If this is not right, contact your TOFAA account manager.", reason="You get this because you raised this gift request.",
+        )
+    except Exception:  # noqa: BLE001
+        log.warning("delivery change email failed for %s", row.get("id"), exc_info=True)
 
 
 def _money(value: Any) -> str | None:
@@ -207,15 +241,26 @@ def send_occasion_reminders(today: date) -> None:
             log.warning("occasion reminders failed for tenant %s", tid, exc_info=True)
 
 
+def send_reminders_once(today: date) -> None:
+    """Graph does not drop repeats, so the day is saved in the database: a restart must not email everyone again."""
+    table = get_supabase_admin_client().table("integration_settings")
+    saved = table.select("value").eq("key", REMINDER_ROW).limit(1).execute().data
+    if saved and (saved[0].get("value") or {}).get("sentOn") == today.isoformat():
+        return
+    # Saved before sending: a run cut short is not repeated.
+    get_supabase_admin_client().table("integration_settings").upsert(
+        {"key": REMINDER_ROW, "value": {"sentOn": today.isoformat()}}, on_conflict="key").execute()
+    send_occasion_reminders(today)
+
+
 def _loop() -> None:
-    # shortcut: the last day sent is held in memory (Resend drops repeats for 24h), and a day the server is down is
-    # missed; store it in the database if either matters.
+    # shortcut: a day the server is down all day is missed; add catch-up if that matters.
     sent_on: date | None = None
     while True:
         try:
             now = datetime.now(IST)
             if now.hour >= SEND_FROM_HOUR and sent_on != now.date():
-                send_occasion_reminders(now.date())
+                send_reminders_once(now.date())
                 sent_on = now.date()
         except Exception:  # noqa: BLE001
             log.warning("occasion reminder run failed", exc_info=True)

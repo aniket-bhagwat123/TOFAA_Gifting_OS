@@ -15,6 +15,7 @@ import { ImageUpload, sendImage } from "@/components/ui/image-upload";
 import { Sheet } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { GiftRequestWizard } from "./gift-request-wizard";
+import { DeliveryDialog } from "./delivery-dialog";
 import { GIFT_PURPOSES, GIFT_STYLES, INITIATED_VIA, type GiftEvent, type GiftRequest, type GiftStatus, type ProposalOption, STATUS_META, StatusChip, budgetLabel, codeOf, creditsFor, day, dayTime, inputClass, inr, labelFrom, num, shortDay, useTenantId } from "./shared";
 
 const STEPS: Array<{ status: GiftStatus; label: string }> = [
@@ -23,7 +24,12 @@ const STEPS: Array<{ status: GiftStatus; label: string }> = [
 ];
 const APPROVED: GiftStatus[] = ["CONFIRMED", "IN_PROGRESS", "DISPATCHED", "DELIVERED"];
 const CANCELLABLE: GiftStatus[] = ["DRAFT", "SUBMITTED", "IN_REVIEW", "NEEDS_INFO", "PROPOSAL_READY"];
+// Delivery date and address can change after submitting, until the request is confirmed. The server checks too.
+const DELIVERY_EDITABLE: GiftStatus[] = ["SUBMITTED", "IN_REVIEW", "NEEDS_INFO", "PROPOSAL_READY"];
+/** The same status before and after marks a delivery change, not a step. */
+const isDeliveryChange = (event: GiftEvent) => event.fromStatus === event.toStatus;
 const eventTitle = (event: GiftEvent, optionCount: number) => {
+  if (isDeliveryChange(event)) return "Delivery details changed";
   switch (event.toStatus) {
     case "DRAFT": return "Draft created";
     case "SUBMITTED": return event.fromStatus === "NEEDS_INFO" ? "Resubmitted" : "Submitted";
@@ -58,6 +64,7 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
   const [dialogNote, setDialogNote] = useState("");
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [editing, setEditing] = useState(useSearchParams().get("edit") === "1");
+  const [editingDelivery, setEditingDelivery] = useState(false);
   const [proposalNote, setProposalNote] = useState("");
   const [draftOptions, setDraftOptions] = useState<DraftOption[]>([{ name: "", description: "", price: "", imageUrl: "" }]);
 
@@ -87,7 +94,7 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
     for (const event of events) if (!map.has(event.toStatus)) map.set(event.toStatus, event.createdAt);
     return map;
   }, [events]);
-  const publisher = [...events].reverse().find((event) => event.toStatus === "PROPOSAL_READY");
+  const publisher = [...events].reverse().find((event) => event.toStatus === "PROPOSAL_READY" && !isDeliveryChange(event));
 
   if (!tenantId) return <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-base text-amber-900">Choose a tenant from the “Viewing” menu at the top first.</div>;
   if (error && !request) return <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-base text-rose-800">{error} <Link href="/requests" className="font-semibold underline">Back to requests</Link></div>;
@@ -137,6 +144,8 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
     try { const link = await getModuleRecords(`${base}/reference`, {}) as { url: string }; window.open(link.url, "_blank", "noopener"); }
     catch (err) { toast.error(getApiErrorMessage(err)); }
   };
+  const canEditDelivery = DELIVERY_EDITABLE.includes(status);
+  const hasPreferences = !!(request.relationship || request.relationshipContext || request.giftStyle || request.giftPurpose || request.interests?.length);
   const creditsCard = chosenCredits !== null && available !== null ? available - chosenCredits : null;
 
   return <div className="space-y-6">
@@ -204,17 +213,17 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
         {!isClient && <StaffActions status={status} busy={busy} onStart={() => void act(() => mutateModule("post", `/admin/gift-requests/${requestId}/start-review`, {}), "Review started.")} onMove={(path, message) => void act(() => mutateModule("post", `/admin/gift-requests/${requestId}/${path}`, {}), message)} onOpen={open} />}
 
         <Card className="space-y-5 p-4 sm:space-y-6 sm:p-7">
-          <div className="flex items-center justify-between"><h3 className="text-lg font-semibold text-ink">Request brief</h3>{(isClient ? status === "DRAFT" || status === "NEEDS_INFO" : superAdmin && status === "DRAFT") && <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil size={14} /> Edit</Button>}</div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="mr-auto text-lg font-semibold text-ink">Request brief</h3>{(isClient ? status === "DRAFT" || status === "NEEDS_INFO" : superAdmin && status === "DRAFT") && <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil size={14} /> Edit</Button>}{canEditDelivery && <Button size="sm" variant="secondary" onClick={() => setEditingDelivery(true)}><Pencil size={14} /> Edit delivery details</Button>}</div>
           <dl className="grid gap-x-8 gap-y-5 text-sm sm:grid-cols-3">
             <Brief label="Request ID" value={request.requestCode} /><Brief label="Recipient" value={request.recipientName} /><Brief label={request.eventId ? "Event" : "Occasion"} value={request.occasionName ?? (request.eventName ? `${request.eventName}${request.eventDate ? ` · ${shortDay(request.eventDate)}` : ""}` : null)} />
             <Brief label="Required delivery date" value={request.deliveryDate ? day(request.deliveryDate) : null} /><Brief label="Budget" value={`${budgetLabel(request)}${request.requestedCredits ? ` · ${num(request.requestedCredits)} credits` : ""}`} /><Brief label="Initiated by" value={request.initiatedVia ? labelFrom(INITIATED_VIA, request.initiatedVia) : null} />
           </dl>
-          <dl className="grid gap-x-8 gap-y-5 border-t border-line/70 pt-5 text-sm sm:grid-cols-3">
+          {hasPreferences && <dl className="grid gap-x-8 gap-y-5 border-t border-line/70 pt-5 text-sm sm:grid-cols-3">
             <Brief label="Relationship" value={[request.relationship, request.relationshipContext].filter(Boolean).join(" · ")} />
             <Brief label="Gift style" value={GIFT_STYLES.find((item) => item.value === request.giftStyle)?.label} />
             <Brief label="Gift purpose" value={request.giftPurpose ? labelFrom(GIFT_PURPOSES, request.giftPurpose) : null} />
             <Brief label="Interests" value={request.interests?.join(", ")} />
-          </dl>
+          </dl>}
           <dl className="space-y-5 border-t border-line/70 pt-5 text-sm">
             <Brief label="Delivery address" value={request.deliveryAddress} />
             <Brief label="Gift message" value={request.message ? `“${request.message}”` : null} /><Brief label="Special instructions" value={request.specialInstructions} />
@@ -240,8 +249,8 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
               <div className="min-w-0">
                 <p className="text-sm font-medium text-ink">{eventTitle(event, options.length)}</p>
                 <p className="text-xs text-muted">{event.actorName ?? "TOFAA"}{roleLabel(event.actorRole)} · {dayTime(event.createdAt)}</p>
-                {event.toStatus === "PROPOSAL_READY" && options.length > 0 && <p className="mt-0.5 text-xs text-muted">{options.length} option{options.length === 1 ? "" : "s"} shared.</p>}
-                {event.note && <p className="mt-1 break-words rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-ink">{event.note}</p>}
+                {event.toStatus === "PROPOSAL_READY" && !isDeliveryChange(event) && options.length > 0 && <p className="mt-0.5 text-xs text-muted">{options.length} option{options.length === 1 ? "" : "s"} shared.</p>}
+                {event.note && <p className="mt-1 whitespace-pre-line break-words rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-ink">{event.note}</p>}
               </div>
             </li>)}
           </ol>
@@ -259,6 +268,7 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
     </div>
 
     {editing && <GiftRequestWizard requestId={requestId} forTenant={ownerOf(requestId)} onClose={() => setEditing(false)} onChanged={() => void load()} />}
+    {editingDelivery && <DeliveryDialog path={base} request={request} onClose={() => setEditingDelivery(false)} onSaved={() => void load()} />}
 
     <Sheet open={!!dialog} locked={busy} labelledBy="gr-dialog-title" className={dialog?.kind === "proposal" ? "max-w-2xl" : "max-w-md"} onClose={() => setDialog(null)}>
       {dialog && <form noValidate onSubmit={submitDialog} className="space-y-5">

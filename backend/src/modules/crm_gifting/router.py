@@ -19,7 +19,7 @@ from src.modules.crm_gifting.planning import crm_planning_service
 from src.modules.crm_gifting.service import crm_gifting_service
 from src.modules.crm_people.router import key_matches
 from src.modules.events.schemas import EventCreate
-from src.modules.gift_requests.schemas import GiftProposal, GiftRequestCreate, GiftRequestStatus
+from src.modules.gift_requests.schemas import GiftDeliveryUpdate, GiftProposal, GiftRequestCreate, GiftRequestStatus
 from src.modules.occasions.schemas import OccasionCreate
 
 
@@ -67,6 +67,44 @@ def search(body: Search) -> dict:
         recipient_id=str(body.recipient_id) if body.recipient_id else None, date_from=body.date_from, date_to=body.date_to,
     )
     return {"data": data, "message": "OK"}
+
+
+class Delivery(Scope):
+    actor_id: UUID  # the signed-in CRM user
+    actor_name: str = Field(min_length=1, max_length=100)
+    delivery_date: date | None = None
+    delivery_address: str | None = Field(default=None, max_length=600)
+    reason: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/delivery-changes")  # before "/{request_id}", which would otherwise take this path
+def delivery_changes(body: Scope) -> dict:
+    return {"data": crm_gifting_service.delivery_changes([str(t) for t in body.tenant_ids]), "message": "OK"}
+
+
+@router.post("/{request_id}/delivery")
+def change_delivery(request_id: UUID, body: Delivery) -> dict:
+    data = crm_gifting_service.change_delivery(
+        [str(t) for t in body.tenant_ids], str(request_id),
+        GiftDeliveryUpdate(delivery_date=body.delivery_date, delivery_address=body.delivery_address, reason=body.reason),
+        crm_user_id=str(body.actor_id), crm_user_name=body.actor_name,
+    )
+    return {"data": data, "message": "Delivery details updated."}
+
+
+class ProposalPhoto(Scope):
+    content: str = Field(min_length=1, max_length=7_000_000)  # base64
+    content_type: str = Field(max_length=40)
+
+
+@router.post("/{request_id}/proposal-image")
+def proposal_image(request_id: UUID, body: ProposalPhoto) -> dict:
+    try:
+        content = base64.b64decode(body.content, validate=True)
+    except binascii.Error as exc:
+        raise ApiError(422, "That picture could not be read.") from exc
+    data = crm_gifting_service.proposal_image([str(t) for t in body.tenant_ids], str(request_id), content, body.content_type)
+    return {"data": data, "message": "Photo uploaded."}
 
 
 @router.post("/{request_id}")

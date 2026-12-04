@@ -128,6 +128,20 @@ class GiftRequestUpdate(GiftRequestFields):
         return self
 
 
+class GiftDeliveryUpdate(BaseModel):
+    """Where and when to deliver, changed after the request was submitted. The status does not move."""
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    delivery_date: date | None = None
+    delivery_address: str | None = Field(default=None, max_length=600)
+    reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("delivery_address", "reason", mode="before")
+    @classmethod
+    def strip_text(cls, value: str | None) -> str | None:
+        return value.strip() or None if isinstance(value, str) else value
+
+
 class GiftProposalOption(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 

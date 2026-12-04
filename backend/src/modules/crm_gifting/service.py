@@ -5,17 +5,18 @@ is ever returned. Drafts are left out: they are the client's own until submitted
 """
 
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import HTTPException
+from pydantic import TypeAdapter
 
-from src.core import audit
+from src.core import audit, images
 from src.core.concurrency import run_parallel
 from src.core.config import settings
 from src.modules.crm_gifting.actors import crm_actors
 from src.modules.crm_people.groups import _all
-from src.modules.gift_requests.schemas import GiftRequestStatus
+from src.modules.gift_requests.schemas import GiftDeliveryUpdate, GiftRequestStatus
 from src.modules.gift_requests.service import gift_request_service
 from src.modules.tenants.service import tenant_service
 
@@ -31,6 +32,13 @@ ACTIONS = {
     "DISPATCHED": ["deliver"],
 }
 NOTE_REQUIRED = {"request_info", "reject"}
+CHANGE_DAYS = 3  # how far back client delivery changes are reported to the CRM
+
+
+def _stamp(value: str) -> str:
+    """A database time written the way request times are, so the CRM can compare the two."""
+    adapter = TypeAdapter(datetime)
+    return adapter.dump_python(adapter.validate_python(value), mode="json")
 
 
 class CrmGiftingService:
@@ -67,8 +75,12 @@ class CrmGiftingService:
         if date_to:
             query = query.lt("created_at", (date_to + timedelta(days=1)).isoformat())
         found = self.requests._page(self.requests._apply_search(query, tenant_ids, search), page, limit)
+        items = [item.model_dump(mode="json", by_alias=True) for item in found.items]
+        if status == GiftRequestStatus.SUBMITTED:  # the CRM raises one alert per submission
+            sent = self.submitted_at([str(item["id"]) for item in items])
+            items = [{**item, "submittedAt": sent.get(str(item["id"]))} for item in items]
         return {
-            "items": [item.model_dump(mode="json", by_alias=True) for item in found.items],
+            "items": items,
             "total": found.pagination.total_records, "page": page, "limit": limit, **choices,
         }
 
@@ -137,6 +149,64 @@ class CrmGiftingService:
             proposal=proposal if action == "publish_proposal" else None,
         )
         return self.detail(tenant_ids, request_id)
+
+    def change_delivery(
+        self, tenant_ids: list[str], request_id: str, payload: GiftDeliveryUpdate, *, crm_user_id: str, crm_user_name: str,
+    ) -> dict[str, Any]:
+        """A KAM or admin changes delivery details from the CRM, which has already checked who they are."""
+        if not settings.CRM_KAM_ACTIONS_ENABLED:
+            raise HTTPException(status_code=403, detail="Acting from the CRM is switched off in Gifting OS.")
+        row = self._row(tenant_ids, request_id)
+        tenant = self.tenants.tenant_state(str(row["tenant_id"]))
+        if not tenant or tenant["status"] == "DEACTIVATED":
+            raise HTTPException(status_code=409, detail="This client is deactivated and cannot be changed.")
+        actor = self.actors.get(crm_user_id, crm_user_name)
+        audit.note(actor, str(row["tenant_id"]))
+        self.requests._apply_delivery_change(row, payload, actor)
+        return self.detail(tenant_ids, request_id)
+
+    def proposal_image(self, tenant_ids: list[str], request_id: str, content: bytes, content_type: str) -> dict[str, str]:
+        """A photo for a proposal option written in the CRM, stored where Gifting OS keeps its own."""
+        if not settings.CRM_KAM_ACTIONS_ENABLED:
+            raise HTTPException(status_code=403, detail="Acting from the CRM is switched off in Gifting OS.")
+        row = self._row(tenant_ids, request_id)
+        if row["status"] not in ("IN_REVIEW", "PROPOSAL_READY"):
+            raise HTTPException(status_code=409, detail="Photos can only be added while the proposal is being prepared.")
+        tenant = self.tenants.tenant_state(str(row["tenant_id"]))
+        if not tenant or tenant["status"] == "DEACTIVATED":
+            raise HTTPException(status_code=409, detail="This client is deactivated and cannot be changed.")
+        url = images.store_image(
+            self.db, f"proposals/{row['tenant_id']}/{request_id}", content, content_type, max_bytes=images.PHOTO_MAX_BYTES)
+        return {"url": url}
+
+    def delivery_changes(self, tenant_ids: list[str]) -> list[dict[str, Any]]:
+        """Recent delivery changes made by client users, for the CRM to alert the KAM about."""
+        if not tenant_ids:
+            return []
+        since = (datetime.now(timezone.utc) - timedelta(days=CHANGE_DAYS)).isoformat()
+        events = (self.db.table("gift_request_events").select("*").in_("tenant_id", tenant_ids)
+                  .gte("created_at", since).order("created_at", desc=True).limit(200).execute().data or [])
+        events = [e for e in events if e.get("from_status") == e.get("to_status")]
+        actors = self.requests._profiles([e["actor_user_id"] for e in events if e.get("actor_user_id")])
+        events = [e for e in events if actors.get(e.get("actor_user_id"), {}).get("role") == "CLIENT"][:50]
+        if not events:
+            return []
+        rows = (self.db.table("gift_requests").select("id,tenant_id,title,request_code").in_("tenant_id", tenant_ids)
+                .in_("id", list({e["gift_request_id"] for e in events})).execute().data or [])
+        by_id = {str(r["id"]): r for r in rows}
+        return [{
+            "eventId": str(e["id"]), "requestId": str(e["gift_request_id"]), "tenantId": str(e["tenant_id"]),
+            "title": by_id[str(e["gift_request_id"])]["title"], "requestCode": by_id[str(e["gift_request_id"])].get("request_code"),
+            "note": e.get("note"),
+        } for e in events if str(e["gift_request_id"]) in by_id]
+
+    def submitted_at(self, request_ids: list[str]) -> dict[str, str]:
+        """When each request was last sent to TOFAA. A later delivery change must not look like a new submission."""
+        if not request_ids:
+            return {}
+        events = (self.db.table("gift_request_events").select("gift_request_id,from_status,created_at")
+                  .in_("gift_request_id", request_ids).eq("to_status", "SUBMITTED").order("created_at").execute().data or [])
+        return {str(e["gift_request_id"]): _stamp(e["created_at"]) for e in events if e.get("from_status") != "SUBMITTED"}
 
     def detail(self, tenant_ids: list[str], request_id: str) -> dict[str, Any]:
         rows = [self._row(tenant_ids, request_id)]
