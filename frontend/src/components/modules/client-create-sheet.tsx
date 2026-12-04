@@ -10,10 +10,12 @@ import { DEFAULT_COLOR, isHex } from "@/lib/brand-color";
 import { Button } from "@/components/ui/button";
 import { RequiredMark } from "@/components/ui/required-mark";
 import { generatePassword, PASSWORD_MIN } from "@/lib/password";
+import { cn } from "@/lib/utils";
+import { ImageDrop } from "@/components/ui/image-drop";
 import { mutateModule, getModuleRecords } from "@/features/modules/module.service";
 import { rowsOf } from "@/features/modules/module-utils";
 import { getApiErrorMessage } from "@/services/api-client";
-import { ImageUpload, deleteImage, sendImage } from "@/components/ui/image-upload";
+import { deleteImage, sendImage } from "@/components/ui/image-upload";
 import { Avatar } from "@/components/ui/avatar";
 
 const CLIENT_ROLES = [
@@ -118,9 +120,6 @@ function UserAvatarPicker({ user, tenantId, onUpdate }: {
 interface ClientFields {
   tenantType: "ORGANIZATION" | "INDIVIDUAL";
   name: string;
-  legalName: string;
-  gstin: string;
-  emailDomain: string;
 }
 
 const f = "w-full rounded-xl border min-h-[2.5rem] px-3.5 py-2 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand/15 border-line";
@@ -140,7 +139,7 @@ export function ClientCreateSheet({
 }) {
   const isEdit = !!editClient;
 
-  const [client, setClient] = useState<ClientFields>({ tenantType: "ORGANIZATION", name: "", legalName: "", gstin: "", emailDomain: "" });
+  const [client, setClient] = useState<ClientFields>({ tenantType: "ORGANIZATION", name: "" });
   const [clientErrors, setClientErrors] = useState<Partial<Record<keyof ClientFields, string>>>({});
   const [users, setUsers] = useState<UserRow[]>([makeUser()]);
   const [removedServerIds, setRemovedServerIds] = useState<string[]>([]);
@@ -149,28 +148,20 @@ export function ClientCreateSheet({
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null); // object URL for create mode preview
   const [logoUrl, setLogoUrl] = useState<string | null>(null);         // current URL for edit mode
-  const logoInputRef = useRef<HTMLInputElement>(null);
   const hasColor = isHex(editClient?.brandColor);
   const savedColor = isHex(editClient?.brandColor) ? editClient.brandColor.toUpperCase() : DEFAULT_COLOR;
   const [color, setColor] = useState(DEFAULT_COLOR);
-  // Ticked unless this client was saved with it off.
-  const savedShowName = editClient?.showSidebarName !== false;
-  const [showName, setShowName] = useState(true);
   useEffect(() => { if (!open) { setLogoFile(null); setLogoPreview(null); } }, [open]);
 
   // When the sheet opens, populate client fields and load existing users (edit mode)
   useEffect(() => {
     if (!open) return;
     setColor(savedColor);
-    setShowName(savedShowName);
 
     if (isEdit && editClient) {
       setClient({
         tenantType: (editClient.tenantType as "ORGANIZATION" | "INDIVIDUAL") ?? "ORGANIZATION",
         name: String(editClient.name ?? ""),
-        legalName: String(editClient.legalName ?? ""),
-        gstin: String(editClient.gstin ?? ""),
-        emailDomain: String(editClient.emailDomain ?? ""),
       });
       setLogoUrl((editClient.logoUrl ?? editClient.logo_url) as string | null ?? null);
       setLogoFile(null);
@@ -193,7 +184,7 @@ export function ClientCreateSheet({
         .finally(() => setUsersLoading(false));
     } else {
       // Create mode: reset everything
-      setClient({ tenantType: "ORGANIZATION", name: "", legalName: "", gstin: "", emailDomain: "" });
+      setClient({ tenantType: "ORGANIZATION", name: "" });
       setClientErrors({});
       setUsers([makeUser()]);
       setRemovedServerIds([]);
@@ -222,16 +213,21 @@ export function ClientCreateSheet({
         : u
     ));
 
+  // An individual has no company details: no logo or name field, and the client is named after the person.
+  const individual = client.tenantType === "INDIVIDUAL";
+  const clientName = (individual && !isEdit ? users[0]?.fullName ?? "" : client.name).trim();
+
   // Validate and return false if there are errors
   const validate = (): boolean => {
     const cErrors: Partial<Record<keyof ClientFields, string>> = {};
-    if (!client.name.trim()) cErrors.name = "Company name is required.";
+    if (!individual && !client.name.trim()) cErrors.name = "Organisation name is required.";
     setClientErrors(cErrors);
 
     let userValid = true;
-    const validatedUsers = users.map((u) => {
+    const validatedUsers = users.map((u, index) => {
       const errors: Record<string, string> = {};
       if (!u.fullName.trim()) errors.fullName = "Full name is required.";
+      else if (individual && !isEdit && index === 0 && u.fullName.trim().length < 2) errors.fullName = "Enter at least 2 characters.";
       if (!u.email.trim()) errors.email = "Email is required.";
       else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u.email)) errors.email = "Enter a valid email.";
       // Password required for new users; for existing: only validate if non-empty
@@ -241,6 +237,7 @@ export function ClientCreateSheet({
       return { ...u, errors };
     });
     setUsers(validatedUsers);
+    if (individual && !isEdit && !users.length) { toast.error("Add the person under Team members."); return false; }
 
     return !Object.keys(cErrors).length && userValid;
   };
@@ -255,10 +252,7 @@ export function ClientCreateSheet({
         // ── Edit: single PATCH — client details + users + deactivations in one payload ──
         const tenantId = String(editClient.id ?? "");
 
-        const patchBody: Record<string, unknown> = { name: client.name.trim() };
-        if (client.legalName.trim() || editClient.legalName) patchBody.legalName = client.legalName.trim() || null;
-        if (client.gstin.trim() || editClient.gstin) patchBody.gstin = client.gstin.trim() || null;
-        if (client.emailDomain.trim() || editClient.emailDomain) patchBody.emailDomain = client.emailDomain.trim() || null;
+        const patchBody: Record<string, unknown> = { name: clientName };
 
         // Existing users → update (send id); new users → create (no id)
         patchBody.users = users.map((u) => {
@@ -271,8 +265,7 @@ export function ClientCreateSheet({
         });
 
         patchBody.deactivateUserIds = removedServerIds;
-        patchBody.brandColor = color; // what the preview shows is what gets saved
-        if (showName !== savedShowName) patchBody.showSidebarName = showName;
+        if (!individual) patchBody.brandColor = color; // an individual has no colour to choose
 
         const patched = await mutateModule("patch", `/tenants/${tenantId}`, patchBody) as Record<string, unknown>;
 
@@ -293,27 +286,21 @@ export function ClientCreateSheet({
           toast.warning(String(patched.invitationWarning));
           return;
         }
-        toast.success(`Client "${client.name}" updated.`);
+        toast.success(`Client "${clientName}" updated.`);
       } else {
         // ── Create: single POST — tenant details + all users in one payload ──
         const body: Record<string, unknown> = {
           tenantType: client.tenantType,
-          name: client.name.trim(),
+          name: clientName,
           users: users.map((u) => ({
-            email: u.email.trim(), fullName: u.fullName.trim(), password: u.password, role: u.role,
+            email: u.email.trim(), fullName: u.fullName.trim(), password: u.password, role: individual ? "OWNER" : u.role, // no roles for a person
           })),
         };
-        if (client.legalName.trim()) body.legalName = client.legalName.trim();
-        if (client.gstin.trim()) body.gstin = client.gstin.trim();
-        if (client.emailDomain.trim()) body.emailDomain = client.emailDomain.trim();
         body.brandColor = color;
-        body.showSidebarName = showName;
 
         const created = await mutateModule("post", "/tenants", body) as Record<string, unknown>;
         const newTenantId = String(created?.id ?? "");
         if (!created?.brandColor) toast.warning("The brand colour could not be saved. An admin needs to apply the database migration 20261204100000_tenant_brand_color.sql.", { duration: 10000 });
-
-        if (!showName && created?.showSidebarName !== false) toast.warning("The side menu name setting could not be saved. An admin needs to apply the database migration 20261206100000_tenant_sidebar_name.sql.", { duration: 10000 });
 
         // Upload logo if one was selected
         if (logoFile && newTenantId) {
@@ -339,7 +326,7 @@ export function ClientCreateSheet({
           onCreated();
           return;
         }
-        toast.success(`Client "${client.name}" created with ${users.length} team member${users.length !== 1 ? "s" : ""}.`);
+        toast.success(`Client "${clientName}" created with ${users.length} team member${users.length !== 1 ? "s" : ""}.`);
       }
 
       onCreated();
@@ -356,7 +343,7 @@ export function ClientCreateSheet({
       open={open}
       onClose={onClose}
       title={isEdit ? "Edit client" : "Add client"}
-      description={isEdit ? "Update client details and manage their team." : "Create a new client organisation and set up their team."}
+      description={isEdit ? "Update client details and manage their team." : undefined}
       icon={<Building2 size={26} />}
       width="xl"
       locked={saving}
@@ -370,18 +357,38 @@ export function ClientCreateSheet({
         </div>
       }
     >
-      {/* ── Section 1: Client details ── */}
-      <FormSection number={1} title="Client details" hint="Basic information about the organisation.">
-        {/* Logo upload */}
+      {/* Type comes first: it decides what is asked below */}
+      {!isEdit && (
+        <fieldset>
+          <legend className="text-sm font-medium text-ink">Type <RequiredMark /></legend>
+          {/* Round choices, as for Recipient type on Add person */}
+          <div className="mt-2 flex flex-wrap gap-2.5">
+            {([["ORGANIZATION", "Organisation"], ["INDIVIDUAL", "Individual (one user)"]] as const).map(([value, label]) => (
+              <label key={value} className={cn("flex min-h-9 cursor-pointer items-center gap-2.5 rounded-full border px-4 text-sm font-medium", client.tenantType === value ? "border-brand/50 bg-brand-soft text-brand" : "border-line bg-white text-ink hover:bg-slate-50")}>
+                <input type="radio" name="client-type" checked={client.tenantType === value} className="h-4 w-4 accent-brand"
+                  onChange={() => {
+                    setC("tenantType", value);
+                    setClientErrors({});
+                    setLogoFile(null); // a chosen logo is not kept for the other type
+                    setLogoPreview(null);
+                    setColor(DEFAULT_COLOR);
+                  }} />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      {/* ── Section 1: Client details (organisations only) ── */}
+      {!individual && (
+      <FormSection highlight number={1} title="Client details">
+        {/* Logo upload: an existing client's logo is saved at once, a new client's after it is created */}
         <div className="mb-4">
           {isEdit ? (
-            <ImageUpload
-              shape="square"
-              name={client.name || "Client"}
+            <ImageDrop noun="logo"
               src={logoUrl}
-              label="Choose a logo"
-              size="h-14 w-14 text-base"
-              onUpload={async (file) => {
+              onPick={async (file) => {
                 const saved = await sendImage<Record<string, unknown>>("put", `/tenants/${String(editClient!.id)}/logo`, file);
                 setLogoUrl(saved.logoUrl as string ?? null);
                 setLogoFile(file); // its main colour is selected below
@@ -393,76 +400,23 @@ export function ClientCreateSheet({
               }}
             />
           ) : (
-            <div className="flex items-center gap-4">
-              <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-line bg-slate-50">
-                {logoPreview
-                  ? <img src={logoPreview} alt="Logo preview" className="h-full w-full object-cover" />
-                  : <div className="flex h-full w-full items-center justify-center text-slate-300"><Building2 size={22} /></div>
-                }
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  ref={logoInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="sr-only"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    if (!["image/png","image/jpeg","image/webp"].includes(file.type)) { toast.error("Choose a PNG, JPG or WebP image."); return; }
-                    setLogoFile(file);
-                    setLogoPreview(URL.createObjectURL(file));
-                    e.target.value = "";
-                  }}
-                />
-                <Button type="button" size="sm" variant="secondary" onClick={() => logoInputRef.current?.click()}>
-                  {logoPreview ? "Change logo" : "Upload logo"}
-                </Button>
-                {logoPreview && (
-                  <Button type="button" size="sm" variant="ghost" className="text-rose-600 hover:bg-rose-50"
-                    onClick={() => { setLogoFile(null); setLogoPreview(null); }}>Remove</Button>
-                )}
-                <p className="w-full text-xs text-muted">PNG, JPG or WebP. Large pictures are compressed automatically.</p>
-              </div>
-            </div>
+            <ImageDrop noun="logo"
+              src={logoPreview}
+              onPick={(file) => { setLogoFile(file); setLogoPreview(URL.createObjectURL(file)); }}
+              onRemove={() => { setLogoFile(null); setLogoPreview(null); }}
+            />
           )}
         </div>
-        <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-slate-50/60 px-3 py-2.5">
-          <input type="checkbox" checked={showName} onChange={(e) => setShowName(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-brand" />
-          <span><span className="block text-sm font-medium text-ink">Show company name in sidebar</span><span className="block text-xs text-muted">The name under the logo, seen by this client's team after signing in.</span></span>
-        </label>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {!isEdit && (
-            <div className="space-y-1.5 sm:col-span-2">
-              <label className="block text-sm font-medium text-ink">Type <RequiredMark /></label>
-              <select value={client.tenantType} onChange={(e) => setC("tenantType", e.target.value)} className={f}>
-                <option value="ORGANIZATION">Organisation</option>
-                <option value="INDIVIDUAL">Individual (one user)</option>
-              </select>
-            </div>
-          )}
-          <div className="space-y-1.5 sm:col-span-2">
-            <label className="block text-sm font-medium text-ink">Company Name <RequiredMark /></label>
-            <input value={client.name} onChange={(e) => setC("name", e.target.value)} placeholder="Enter company name" className={clientErrors.name ? fErr : f} />
-            {clientErrors.name && <p className="text-sm text-rose-600">{clientErrors.name}</p>}
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-ink">Legal name</label>
-            <input value={client.legalName} onChange={(e) => setC("legalName", e.target.value)} placeholder="Enter legal name" className={f} />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-ink">GSTIN</label>
-            <input value={client.gstin} onChange={(e) => setC("gstin", e.target.value)} placeholder="Enter GSTIN" className={f} />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <label className="block text-sm font-medium text-ink">Email domain</label>
-            <input value={client.emailDomain} onChange={(e) => setC("emailDomain", e.target.value)} placeholder="Enter email domain" className={f} />
-          </div>
+        <div className="space-y-1.5">
+          <label className="block text-sm font-medium text-ink">Organisation Name <RequiredMark /></label>
+          <input value={client.name} onChange={(e) => setC("name", e.target.value)} placeholder="Enter organisation name" className={clientErrors.name ? fErr : f} />
+          {clientErrors.name && <p className="text-sm text-rose-600">{clientErrors.name}</p>}
         </div>
       </FormSection>
+      )}
 
       {/* ── Section 2: Team members ── */}
-      <FormSection number={2} title="Team members" hint="People who will log in and manage this client account.">
+      <FormSection highlight number={2} title={individual ? undefined : "Team members"}>
         {usersLoading ? (
           <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted">
             <Loader2 size={16} className="animate-spin" /> Loading existing team members…
@@ -483,13 +437,15 @@ export function ClientCreateSheet({
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${user.serverId ? "bg-slate-100 text-slate-600" : "bg-brand/10 text-brand"}`}>
                       {user.serverId ? "Existing" : `New · #${index + 1}`}
                     </span>
-                    <select
-                      value={user.role}
-                      onChange={(e) => updateUser(user._localId, { role: e.target.value as ClientRole })}
-                      className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15"
-                    >
-                      {CLIENT_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-                    </select>
+                    {!individual && (
+                      <select
+                        value={user.role}
+                        onChange={(e) => updateUser(user._localId, { role: e.target.value as ClientRole })}
+                        className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15"
+                      >
+                        {CLIENT_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                      </select>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -577,10 +533,12 @@ export function ClientCreateSheet({
         )}
       </FormSection>
 
-      {isEdit && <CrmAccountSection number={3} tenantId={String(editClient?.id ?? "")} />}
-      <FormSection number={isEdit ? 4 : 3} title="Brand colour" hint="This client's team sees it, with the logo, after signing in.">
-        {open && <BrandColorField logo={logoFile} savedLogoUrl={isEdit ? logoUrl : null} pickFromSaved={!hasColor} value={color} onChange={setColor} />}
-      </FormSection>
+      {isEdit && <CrmAccountSection number={individual ? undefined : 3} tenantId={String(editClient?.id ?? "")} />}
+      {!individual && (
+        <FormSection highlight number={isEdit ? 4 : 3} title="Brand colour">
+          {open && <BrandColorField logo={logoFile} savedLogoUrl={isEdit ? logoUrl : null} pickFromSaved={!hasColor} value={color} onChange={setColor} />}
+        </FormSection>
+      )}
     </FormPanel>
   );
 }

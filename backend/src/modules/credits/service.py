@@ -93,11 +93,22 @@ class CreditsService:
             .execute()
         )
         total = result.count or 0
+        rows = result.data or []
+        names = self._names({row.get("created_by_user_id") for row in rows})
+        client = self.database.table("tenants").select("name").eq("id", tenant_id).execute().data if rows else []
+        client_name = client[0]["name"] if client else None
         return CreditRequestPage(
-            items=[CreditRequestRead.model_validate(row) for row in result.data or []],
+            items=[CreditRequestRead.model_validate({**row, "created_by_name": names.get(row.get("created_by_user_id")), "client_name": client_name}) for row in rows],
             pagination=PaginationMeta(page=page, limit=limit, total_records=total),
             next_cursor=next_page_cursor(page, limit, total),
         )
+
+    def _names(self, user_ids: set[str | None]) -> dict[str, str]:
+        ids = [user_id for user_id in user_ids if user_id]
+        if not ids:
+            return {}
+        rows = self.database.table("profiles").select("id,full_name,email").in_("id", ids).execute().data or []
+        return {row["id"]: row.get("full_name") or row.get("email") for row in rows}
 
     def get_request(
         self,

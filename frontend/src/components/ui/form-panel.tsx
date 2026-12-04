@@ -46,9 +46,15 @@ export function FormPanel({ open, onClose, title, description, icon, width = "md
 }
 
 /** A numbered group of fields inside a FormPanel ("1. Recipient Details"). The first section has no rule above it. */
-export function FormSection({ number, title, hint, className, children }: { number?: number; title: string; hint?: string; className?: string; children: ReactNode }) {
+/** `highlight` draws the heading as a light grey bar with the number in a circle. */
+export function FormSection({ number, title, hint, highlight, className, children }: { number?: number; title?: string; hint?: string; highlight?: boolean; className?: string; children: ReactNode }) {
   return <section className={cn("space-y-3 border-t border-line/70 pt-4 first:border-t-0 first:pt-0", className)}>
-    <div><h3 className="text-sm font-semibold text-ink">{number ? `${number}. ` : ""}{title}</h3>{hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}</div>
+    {title && (highlight
+      ? <div className="flex items-center gap-2.5 rounded-xl bg-slate-100 px-3 py-2.5">
+          {number && <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-ink ring-1 ring-slate-300">{number}</span>}
+          <div className="min-w-0"><h3 className="text-sm font-bold text-ink">{title}</h3>{hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}</div>
+        </div>
+      : <div><h3 className="text-sm font-semibold text-ink">{number ? `${number}. ` : ""}{title}</h3>{hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}</div>)}
     {children}
   </section>;
 }

@@ -78,13 +78,14 @@ function Summary({ rows }: { rows: Array<{ icon: ReactNode; label: string; value
 
 /** A new occasion for the client, made in a dialog over the request (as in TOFAA CRM). React passes the dialog's events
  *  on to the wizard's <form>, so it has no form of its own and Enter saves the occasion. */
-function NewOccasion({ tenantId, defaultDay, open, onOpenChange: setOpen, onCreated }: { tenantId: string; defaultDay: string; open: boolean; onOpenChange: (open: boolean) => void; onCreated: (occasion: Row) => void }) {
+function NewOccasion({ tenantId, defaultDay, open, onOpenChange: setOpen, onCreated, request }: { tenantId: string; defaultDay: string; /** A name searched for and not found: open with it. */ request: { name: string } | null; open: boolean; onOpenChange: (open: boolean) => void; onCreated: (occasion: Row) => void }) {
   const [name, setName] = useState("");
   const [date, setDate] = useState("");
   const [errors, setErrors] = useState<{ name?: string; date?: string }>({});
   const [saving, setSaving] = useState(false);
 
-  const start = () => { setName(""); setDate(defaultDay >= isoToday() ? defaultDay : ""); setErrors({}); setOpen(true); };
+  const start = (typed = "") => { setName(typed.slice(0, 150)); setDate(defaultDay >= isoToday() ? defaultDay : ""); setErrors({}); setOpen(true); };
+  useEffect(() => { if (request) start(request.name); }, [request]); // eslint-disable-line react-hooks/exhaustive-deps
   async function save() {
     if (saving) return;
     const found = { name: name.trim() ? undefined : "Name the occasion.", date: date ? undefined : "Pick the date." };
@@ -100,7 +101,7 @@ function NewOccasion({ tenantId, defaultDay, open, onOpenChange: setOpen, onCrea
 
   const close = () => { if (!saving) setOpen(false); };
   return <>
-    <button type="button" onClick={start} className="mt-2 inline-flex min-h-8 items-center gap-1 text-sm font-semibold text-brand hover:underline"><Plus size={15} /> Create occasion</button>
+    <button type="button" onClick={() => start()} className="mt-2 inline-flex min-h-8 items-center gap-1 text-sm font-semibold text-brand hover:underline"><Plus size={15} /> Create occasion</button>
     <Sheet open={open} zIndex="z-[85]" locked={saving} labelledBy="gr-new-occasion-title" className="max-w-md" onClose={close}>
       <div className="space-y-4" onKeyDown={(event) => { if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") { event.preventDefault(); void save(); } }}>
         <div>
@@ -211,6 +212,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   const [addingPerson, setAddingPerson] = useState(false);
   const [addRequest, setAddRequest] = useState<{ name: string } | null>(null);
   const [addingOccasion, setAddingOccasion] = useState(false);
+  const [occasionRequest, setOccasionRequest] = useState<{ name: string } | null>(null);
   /** Someone added from inside this form: list them, with their dates, and choose them. */
   const personAdded = (people: Row[]) => {
     const added = people.find((row) => !recipients.some((known) => known.id === row.id));
@@ -224,6 +226,8 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
     ...occasions.map((item) => ({ id: `occasion:${String(item.id)}`, label: `${String(item.occasionName)}${item.occasionDate ? ` · ${shortDay(String(item.occasionDate))}` : ""}`, searchText: "occasion" })),
     ...eventOptions.map((item) => ({ id: `event:${String(item.id)}`, label: `${String(item.eventName)}${item.eventDate ? ` · ${shortDay(String(item.eventDate))}` : ""}`, searchText: "event" })),
   ];
+  // A super admin's occasions are for every client, so they are made in the Gift Calendar instead.
+  const canCreateOccasion = !!tenantId && user?.platformRole !== "SUPER_ADMIN";
   const sourceValue = form.source === "occasion" ? (form.occasionId ? `occasion:${form.occasionId}` : "") : (form.eventId ? `event:${form.eventId}` : "");
   const sourceName = String(form.source === "occasion" ? occasions.find((row) => String(row.id) === form.occasionId)?.occasionName ?? "" : events.find((row) => String(row.id) === form.eventId)?.eventName ?? "");
   const address = form.deliveryAddress ?? addressOf(recipient);
@@ -406,10 +410,9 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
             </div>
             <div>
               <span id="gr-source" className="mb-1.5 block text-sm font-medium text-ink">Occasion or event<RequiredMark /></span>
-              <SearchableSelect name="source" labelId="gr-source" options={sourceOptions} value={sourceValue} loading={false} loadError={null} placeholder="Select an occasion or event" error={errors.source} required onChange={(value) => { const [kind, id] = value.split(":"); setForm(kind === "event" ? { source: "event", eventId: id, occasionId: "" } : { source: "occasion", occasionId: id, eventId: "" }); clear("source"); }} />
+              <SearchableSelect name="source" labelId="gr-source" options={sourceOptions} value={sourceValue} loading={false} loadError={null} placeholder="Select an occasion or event" error={errors.source} required addLabel="Create occasion" addTo="your occasions and events" onAdd={canCreateOccasion ? (name) => setOccasionRequest({ name }) : undefined} onChange={(value) => { const [kind, id] = value.split(":"); setForm(kind === "event" ? { source: "event", eventId: id, occasionId: "" } : { source: "occasion", occasionId: id, eventId: "" }); clear("source"); }} />
               <FieldError id="gr-source-error" message={errors.source} />
-              {/* A super admin's occasions are for every client, so they are made in the Gift Calendar instead. */}
-              {tenantId && user?.platformRole !== "SUPER_ADMIN" && <NewOccasion key={tenantId} tenantId={tenantId} defaultDay={form.deliveryDate} open={addingOccasion} onOpenChange={setAddingOccasion}
+              {canCreateOccasion && <NewOccasion key={tenantId} tenantId={tenantId!} request={occasionRequest} defaultDay={form.deliveryDate} open={addingOccasion} onOpenChange={setAddingOccasion}
                 onCreated={(occasion) => { setOccasions((current) => [...current, occasion]); setForm({ source: "occasion", occasionId: String(occasion.id), eventId: "" }); clear("source"); }} />}
             </div>
             <DatePickerField id="gr-delivery" label="Required delivery date" required value={form.deliveryDate} onChange={(value) => { setForm({ deliveryDate: value }); clear("deliveryDate"); }} error={errors.deliveryDate} minDate={today()} placeholder="Select date" />

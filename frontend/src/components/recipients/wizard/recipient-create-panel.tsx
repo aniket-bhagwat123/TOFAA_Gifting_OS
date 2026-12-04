@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, UserPen, UserPlus } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, ChevronUp, UserPen, UserPlus } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { useAppSelector } from "@/store/hooks";
 import { loadAllModuleRecords } from "@/features/modules/module-utils";
 import { mutateModule } from "@/features/modules/module.service";
 import { getApiErrorMessage } from "@/services/api-client";
@@ -76,6 +78,10 @@ export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onCl
   const occasionsRef = useRef<OccasionsStepHandle>(null);
   const original = useRef<WizardData>(EMPTY); // what the recipient looked like when editing started
   const [loadingProfile, setLoadingProfile] = useState(false);
+  const [more, setMore] = useState(false);
+  // A client's team adds with a small form that "View more" opens up and "View less" closes. TOFAA staff always get every step.
+  const canHide = useAppSelector((state) => state.auth.user?.platformRole) === "CLIENT" && !isEdit;
+  const quick = canHide && !more;
 
   const photoUrl = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo]);
   useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl); }, [photoUrl]);
@@ -85,7 +91,7 @@ export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onCl
 
   useEffect(() => {
     if (!open || !endpoints) return;
-    setStep(0); setReached(0); setErrors({}); setPhoto(null); setDuplicates([]); setResult(null); setSavedAt(null); setBusy("");
+    setStep(0); setReached(0); setErrors({}); setPhoto(null); setDuplicates([]); setResult(null); setSavedAt(null); setBusy(""); setMore(false);
     if (isEdit && editTarget) {
       setData(rowToInitial(editTarget));
       setResume(null);
@@ -126,7 +132,10 @@ export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onCl
 
   const checkDetails = async (): Promise<boolean> => {
     const found = validateDetails(data.details);
-    if (Object.keys(found).length) { go(0); setErrors(found); return false; }
+    if (Object.keys(found).length) {
+      if (quick && Object.keys(found).some((field) => field !== "name" && field !== "mobile")) setMore(true); // show the hidden field
+      go(0); setErrors(found); return false;
+    }
     if (isEdit || data.allowDuplicate || !endpoints) return true;
     setBusy("checking");
     try {
@@ -180,6 +189,12 @@ export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onCl
   const submit = async (event?: React.FormEvent) => {
     event?.preventDefault();
     if (!endpoints || busy) return;
+    if (quick) {
+      const hidden = validateAddresses(data); // an address typed before "View less" is still saved
+      if (Object.keys(hidden).length) { setMore(true); setAddressErrors(hidden); go(2); return; }
+      if (await checkDetails()) await saveNew();
+      return;
+    }
     if (step === 0) { if (await checkDetails()) go(1); return; }
     if (step === 1) { if (occasionsRef.current && !occasionsRef.current.trySave()) return; go(2); return; }
     if (step === 2) { const found = validateAddresses(data); setAddressErrors(found); if (Object.keys(found).length) return; go(3); return; }
@@ -211,20 +226,23 @@ export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onCl
   const stepper = <WizardStepper steps={isEdit ? STEPS : STEPS.map((s) => (s.key === "preferences" ? { ...s, label: "Delivery Address" } : s))} current={step} reached={reached} onGo={go} />;
 
   return <>
-    <FormPanel zIndex={zIndex} open={open} onClose={close} width="2xl" locked={locked} onSubmit={(e) => void submit(e)}
+    <FormPanel zIndex={zIndex} open={open} onClose={close} width={quick ? "md" : "2xl"} locked={locked} onSubmit={(e) => void submit(e)}
       icon={isEdit ? <UserPen size={26} /> : <UserPlus size={26} />}
       title={isEdit ? "Edit Recipient" : "Add Recipient"}
-      description={isEdit ? `Updating ${editTarget?.name ?? "recipient"}'s profile. Only the name is required.` : "Create a new recipient profile. Only the name is required."}
-      stepper={stepper}
+      description={isEdit ? `Updating ${editTarget?.name ?? "recipient"}'s profile. Only the name is required.` : quick ? "Name and mobile number are required." : "Create a new recipient profile. Only the name is required."}
+      stepper={quick ? undefined : stepper}
       footer={<div className="space-y-2">
         {savedAt && <p className="text-xs text-muted" aria-live="polite">Draft saved at {savedAt}</p>}
+        {canHide && <Button type="button" variant="ghost" className="w-full text-brand" disabled={locked} aria-expanded={more} onClick={() => { setMore(!more); if (more) go(0); }}>
+          {more ? <>View less <ChevronUp size={16} /></> : <>View more (optional) <ChevronDown size={16} /></>}
+        </Button>}
         <div className="flex items-center justify-between gap-3">
           {step === 0
             ? <Button type="button" variant="secondary" disabled={locked} onClick={close}>Cancel</Button>
             : <Button type="button" variant="secondary" disabled={locked} onClick={() => go(step - 1)}><ArrowLeft size={16} /> Back</Button>}
           <div className="flex gap-3">
             {step > 0 && step < LAST && <Button type="button" variant="ghost" disabled={locked} onClick={() => go(step + 1)}>Skip</Button>}
-            {step === LAST
+            {step === LAST || quick
               ? <Button type="submit" disabled={locked || !endpoints}>{busy === "saving" ? "Saving…" : busy === "checking" ? "Checking…" : isEdit ? "Save Changes" : "Save Recipient"}</Button>
               : <Button type="submit" disabled={locked || !endpoints}>{busy === "checking" ? "Checking…" : <>Next <ArrowRight size={16} /></>}</Button>}
           </div>
@@ -236,23 +254,23 @@ export function RecipientCreatePanel({ open, endpoints, userId, editTarget, onCl
       {!isEdit && resume && step === 0 && <div role="region" aria-label="Saved draft" className="rounded-xl border border-brand/25 bg-brand-soft/50 px-4 py-3">
         <p className="text-sm text-ink"><span className="font-semibold">You have a saved draft</span> for {resume.data.details.name.trim() || "a new recipient"} from {new Date(resume.savedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.</p>
         <div className="mt-2 flex gap-2">
-          <Button type="button" size="sm" onClick={() => { setData(resume.data); setStep(Math.min(resume.step ?? 0, LAST)); setReached(Math.min(resume.step ?? 0, LAST)); setResume(null); }}>Continue draft</Button>
+          <Button type="button" size="sm" onClick={() => { setData(resume.data); setMore(true); setStep(Math.min(resume.step ?? 0, LAST)); setReached(Math.min(resume.step ?? 0, LAST)); setResume(null); }}>Continue draft</Button>
           <Button type="button" size="sm" variant="secondary" onClick={() => { clearDraft(key); setResume(null); }}>Start over</Button>
         </div>
       </div>}
 
-      {step === 0 && <FormSection title="Recipient Details" hint="The basics. Only the full name is required.">
-        <DetailsStep data={data.details} errors={errors} photoUrl={displayPhotoUrl} onChange={changeDetails} onPhoto={setPhoto}
+      {step === 0 && <FormSection className={cn("border-t-0 pt-0", !(!isEdit && resume) && "!mt-0")} title={quick ? undefined : "Recipient Details"} hint="The basics. Only the full name is required.">
+        <DetailsStep quick={quick} data={data.details} errors={errors} photoUrl={displayPhotoUrl} onChange={changeDetails} onPhoto={setPhoto}
           duplicates={duplicates} confirmedDifferent={data.allowDuplicate}
-          onConfirmDifferent={() => { setData((c) => ({ ...c, allowDuplicate: true })); setDuplicates([]); go(1); }}
+          onConfirmDifferent={() => { setData((c) => ({ ...c, allowDuplicate: true })); setDuplicates([]); if (!quick) go(1); }}
           groups={groups} groupData={data.relationship} onGroups={(v) => patch("relationship", v)} />
       </FormSection>}
 
-      {step === 1 && <FormSection title="Occasions" hint="Optional. Birthdays, anniversaries or any date worth gifting for.">
+      {step === 1 && <FormSection className="!mt-0 border-t-0 pt-0" title="Occasions" hint="Optional. Birthdays, anniversaries or any date worth gifting for.">
         <OccasionsStep ref={occasionsRef} items={data.occasions} recipientsEndpoint={endpoints?.recipients ?? ""} onChange={(occasions) => setData((c) => ({ ...c, occasions }))} />
       </FormSection>}
 
-      {step === 2 && <FormSection title={isEdit ? "Preferences & Delivery" : "Delivery address"} hint={isEdit ? "Optional. Gifting preferences and where gifts are delivered." : "Optional. Where gifts are delivered. Preferences can be added later by editing the recipient."}>
+      {step === 2 && <FormSection className="!mt-0 border-t-0 pt-0" title={isEdit ? "Preferences & Delivery" : "Delivery address"} hint={isEdit ? "Optional. Gifting preferences and where gifts are delivered." : "Optional. Where gifts are delivered. Preferences can be added later by editing the recipient."}>
         {isEdit && <div className="mb-7"><PreferencesFields prefs={data.preferences} onPrefs={(v) => patch("preferences", v)} /></div>}
         <AddressesSection addresses={data.addresses} same={data.sameAddress} errors={addressErrors} onChange={(addresses, sameAddress) => { setAddressErrors({}); setData((c) => ({ ...c, addresses, sameAddress })); }} />
       </FormSection>}

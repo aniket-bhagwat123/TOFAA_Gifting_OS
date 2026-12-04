@@ -1,7 +1,7 @@
 /** The signed-in client's branding, remembered in this browser so a refresh paints their colour straight away
  *  instead of the app's own colour while the server is being asked. Forgotten on sign-out. */
 
-export type StoredBrand = { userId: string; name: string; logoUrl: string | null; color: string | null; variables: Record<string, string>; showSidebarName?: boolean };
+export type StoredBrand = { userId: string; name: string; logoUrl: string | null; color: string | null; variables: Record<string, string> };
 
 const KEY = "tofaa-brand";
 const NAMES = ["--brand", "--brand-dark", "--brand-soft"];

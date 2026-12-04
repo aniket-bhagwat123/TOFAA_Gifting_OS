@@ -6,7 +6,7 @@ import type { AuthUser } from "@/types/api";
 import { forgetBrand, paintBrand, readBrand, saveBrand } from "./brand-cache";
 import { brandVariables, isHex, logoColors } from "./brand-color";
 
-export type ClientBranding = { name: string; logoUrl: string | null; brandColor: string | null; /** Set on the client by TOFAA; shown unless switched off. */ showSidebarName?: boolean };
+export type ClientBranding = { name: string; logoUrl: string | null; brandColor: string | null };
 
 export function useClientBranding(user: AuthUser | null, signedOut = false): ClientBranding | null {
   const clientId = user?.platformRole === "CLIENT" ? user.id : null;
@@ -47,7 +47,7 @@ export function useClientBranding(user: AuthUser | null, signedOut = false): Cli
     if (!clientId || !settled || !mine) return;
     const variables = isHex(color) ? brandVariables(color) : {};
     paintBrand(variables);
-    saveBrand({ userId: clientId, name: mine.name, logoUrl: mine.logoUrl, color, variables, showSidebarName: mine.showSidebarName });
+    saveBrand({ userId: clientId, name: mine.name, logoUrl: mine.logoUrl, color, variables });
   }, [clientId, settled, mine, color]);
 
   // Signed out, a TOFAA staff member, or another person on this browser: no client colour is left behind.
@@ -58,10 +58,9 @@ export function useClientBranding(user: AuthUser | null, signedOut = false): Cli
 
   if (!clientId) return null;
   if (mine) return mine;
-  if (remembered) return { name: remembered.name, logoUrl: remembered.logoUrl, brandColor: remembered.color, showSidebarName: remembered.showSidebarName };
+  if (remembered) return { name: remembered.name, logoUrl: remembered.logoUrl, brandColor: remembered.color };
   // The company's name is already known from sign-in, so the menu never flashes the TOFAA mark first.
-  // The name itself waits until the server says whether it is to be shown.
-  return user?.tenant?.name ? { name: user.tenant.name, logoUrl: null, brandColor: null, showSidebarName: false } : null;
+  return user?.tenant?.name ? { name: user.tenant.name, logoUrl: null, brandColor: null } : null;
 }
 
 const SKIP = new Set(["pvt", "private", "ltd", "limited", "llp", "inc", "co", "company", "and", "the"]);

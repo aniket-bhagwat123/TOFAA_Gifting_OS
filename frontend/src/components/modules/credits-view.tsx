@@ -23,7 +23,7 @@ type Balance = { availableCredits: number; totalCredits?: number; reservedCredit
 type UsageGroup = { sourceType: string; creditsUsed: number; entryCount: number };
 type Usage = { totalCreditsUsed: number; groups: UsageGroup[] };
 type Pricing = { currency: string; unitPriceMinor: number };
-type CreditRequest = { id: string; requestedCredits: number; amountDueMinor: number; status: string; note?: string | null; reviewNote?: string | null; createdAt: string; updatedAt: string };
+type CreditRequest = { id: string; requestedCredits: number; amountDueMinor: number; status: string; note?: string | null; reviewNote?: string | null; createdByName?: string | null; clientName?: string | null; createdAt: string; updatedAt: string };
 type LedgerEntry = { id: string; entryType: string; creditsDelta: number; balanceAfter: number; sourceType: string; description: string; createdAt: string };
 type Page<T> = { items: T[]; pagination?: { page?: number; pages?: number; totalRecords?: number; total_records?: number } };
 
@@ -31,6 +31,7 @@ const QUICK_AMOUNTS = [5000, 10000, 25000, 50000];
 const num = (value: number) => value.toLocaleString("en-IN");
 const rupees = (minor: number, decimals = 0) => `₹${(minor / 100).toLocaleString("en-IN", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
 const day = (value: string) => new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const dayTime = (value: string) => `${day(value)}, ${new Date(value).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase()}`;
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 const inputClass = "min-h-[2.65rem] w-full rounded-xl border border-line bg-white px-3 text-sm outline-none focus:border-brand focus:ring-4 focus:ring-brand/15";
 
@@ -223,12 +224,14 @@ export function CreditsView() {
           <Button size="sm" variant="secondary" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Next <ChevronRight size={16} /></Button>
         </div>}
       </> : <HoverScrollX><table className={table.root}>
-        <thead className={table.head}><tr className={table.headRow}><th className={table.th}>Requested</th><th className={`${table.th} text-right`}>Credits</th><th className={`${table.th} text-right`}>Value</th><th className={table.th}>Status</th><th className={table.th}>Note</th>{!isClient && <th className={`${table.th} text-right`}>Actions</th>}</tr></thead>
+        <thead className={table.head}><tr className={table.headRow}><th className={table.th}>Requested</th><th className={table.th}>Client name</th><th className={table.th}>Requested by</th><th className={`${table.th} text-right`}>Credits</th><th className={`${table.th} text-right`}>Value</th><th className={table.th}>Status</th><th className={table.th}>Note</th>{!isClient && <th className={`${table.th} text-right`}>Actions</th>}</tr></thead>
         <tbody>
-          {!requests.length ? <tr><td colSpan={6} className="px-5 py-12 text-center text-muted">No credit requests yet.</td></tr> : requests.map((request) => {
+          {!requests.length ? <tr><td colSpan={isClient ? 7 : 8} className="px-5 py-12 text-center text-muted">No credit requests yet.</td></tr> : requests.map((request) => {
             const status = requestStatus[request.status] ?? { text: titleCase(request.status.replace(/_/g, " ")), cls: "bg-slate-100 text-slate-700" };
             return <tr key={request.id} className={table.rowCompact}>
-              <td className="whitespace-nowrap px-4 py-2 text-muted">{day(request.createdAt)}</td>
+              <td className="whitespace-nowrap px-4 py-2 text-muted">{dayTime(request.createdAt)}</td>
+              <td className="whitespace-nowrap px-4 py-2 font-medium text-ink">{request.clientName || "—"}</td>
+              <td className="whitespace-nowrap px-4 py-2 text-ink">{request.createdByName || "—"}</td>
               <td className="px-4 py-2 text-right font-semibold tabular-nums text-ink">{num(request.requestedCredits)}</td>
               <td className="px-4 py-2 text-right tabular-nums">{rupees(request.amountDueMinor)}</td>
               <td className="px-4 py-2"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${status.cls}`}>{status.text}</span></td>

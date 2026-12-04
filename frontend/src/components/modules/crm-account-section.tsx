@@ -8,7 +8,7 @@ import { getApiErrorMessage } from "@/services/api-client";
 type Account = { owner?: { fullName?: string | null; email?: string | null } | null; contacts: { name: string; designation?: string | null; phone?: string | null; email?: string | null }[] };
 
 /** What TOFAA CRM keeps about this client: the TOFAA account owner and business contacts. Changed in the CRM. */
-export function CrmAccountSection({ tenantId, number }: { tenantId: string; number: number }) {
+export function CrmAccountSection({ tenantId, number }: { tenantId: string; number?: number }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [problem, setProblem] = useState("");
 
@@ -21,7 +21,7 @@ export function CrmAccountSection({ tenantId, number }: { tenantId: string; numb
     return () => { cancelled = true; };
   }, [tenantId]);
 
-  return <FormSection number={number} title="From TOFAA CRM" hint="The account owner and contacts are changed in TOFAA CRM.">
+  return <FormSection highlight number={number} title="From TOFAA CRM" hint="The account owner and contacts are changed in TOFAA CRM.">
     {problem ? <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-muted">{problem}</p>
       : !account ? <p className="text-sm text-muted">Loading…</p>
         : <div className="space-y-3 text-sm">

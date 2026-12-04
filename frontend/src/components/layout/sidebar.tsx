@@ -31,29 +31,22 @@ export const NAV: NavItem[] = [
   { label: "CRM connection", href: "/integrations", icon: Plug, roles: ["SUPER_ADMIN"] }
 ];
 
-/** The top of the menu, as in TOFAA CRM: TOFAA's mark, or for a client's team their company's logo (its short name
- *  without one). In the icon-only menu just the mark shows. */
+/** The top of the menu, as in TOFAA CRM: TOFAA's mark and name, or for a client's team only their company's logo (its
+ *  short name without one). The company's name is not written. */
 function Brand({ branding, collapsed }: { branding?: ClientBranding | null; collapsed?: boolean }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [branding?.logoUrl]);
-  // Switched off for a client: their name is neither written in the menu nor shown on hover.
-  const showName = branding?.showSidebarName !== false;
-  const hoverName = showName ? branding?.name : undefined;
-  // In the full menu a client's logo is shown large and whole, with the company name under it.
-  if (branding?.logoUrl && !broken && !collapsed) return <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5 py-3" title={hoverName}>
+  // In the full menu a client's logo is shown large and whole.
+  if (branding?.logoUrl && !broken && !collapsed) return <div className="flex min-w-0 flex-1 justify-center py-3">
     {/* eslint-disable-next-line @next/next/no-img-element -- the client's uploaded logo */}
     <img src={branding.logoUrl} alt={`${branding.name} logo`} onError={() => setBroken(true)} className="h-24 w-full object-contain" />
-    {showName && <span className="w-full break-words text-center text-xs font-bold leading-tight text-slate-900 capitalize">{branding.name}</span>}
   </div>;
-  return <div className="flex min-w-0 items-center gap-2.5 overflow-hidden" title={hoverName}>
+  return <div className="flex min-w-0 items-center gap-2.5 overflow-hidden">
     {branding?.logoUrl && !broken
       // eslint-disable-next-line @next/next/no-img-element -- the client's uploaded logo
       ? <img src={branding.logoUrl} alt={`${branding.name} logo`} onError={() => setBroken(true)} className="h-9 w-9 shrink-0 rounded-xl border border-slate-200 bg-white object-contain" />
-      : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-sm font-bold text-white">{branding ? shortName(branding.name) : "T"}</span>}
-    {!collapsed && showName && (branding
-      // A company name is shown in full: smaller, and on a second (or third) line when it is long.
-      ? <span className="line-clamp-3 min-w-0 break-words pr-2 text-xs font-bold leading-tight text-slate-900">{branding.name}</span>
-      : <span className="truncate text-base font-bold tracking-tight text-slate-900">TOFAA Gifting</span>)}
+      : <span role={branding ? "img" : undefined} aria-label={branding?.name} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-sm font-bold text-white">{branding ? shortName(branding.name) : "T"}</span>}
+    {!collapsed && !branding && <span className="truncate text-base font-bold tracking-tight text-slate-900">TOFAA Gifting</span>}
   </div>;
 }
 

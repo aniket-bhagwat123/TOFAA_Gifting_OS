@@ -63,6 +63,8 @@ class CreditRequestRead(BaseModel):
     status: str
     note: str | None = None
     created_by_user_id: str | None = None
+    created_by_name: str | None = None  # this and client_name are filled in by the list only
+    client_name: str | None = None
     reviewed_by_user_id: str | None = None
     review_note: str | None = None
     payment_reference: str | None = None

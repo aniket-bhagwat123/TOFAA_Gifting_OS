@@ -1,10 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { AlertTriangle, ImagePlus, Plus, Trash2, X } from "lucide-react";
-import { toast } from "sonner";
+import { useState } from "react";
+import { AlertTriangle, Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Avatar } from "@/components/ui/avatar";
+import { ImageDrop } from "@/components/ui/image-drop";
 import { InputField } from "@/components/ui/input-field";
 import { RequiredMark } from "@/components/ui/required-mark";
 import { cn } from "@/lib/utils";
@@ -17,30 +16,10 @@ import { PhoneField } from "@/components/ui/phone-input";
 
 const select = "min-h-[2.65rem] w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15";
 
-/** The photo is kept in the browser until the recipient is saved, then uploaded. Horizontal layout: avatar on left, controls on right. */
-function PhotoPicker({ name, src, onPick }: { name: string; src: string | null; onPick: (file: File | null) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const choose = (file?: File) => {
-    if (!file) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { toast.error("Choose a PNG, JPG or WebP image."); return; }
-    onPick(file);
-  };
-  return <div className="flex items-center gap-4">
-    <Avatar name={name} src={src} className="h-12 w-12 shrink-0 text-base" />
-    <div>
-      <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-label="Upload a profile photo" onChange={(event) => { choose(event.target.files?.[0]); event.target.value = ""; }} />
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="secondary" onClick={() => input.current?.click()}><ImagePlus size={15} /> {src ? "Change photo" : "Upload photo"}</Button>
-        {src && <Button type="button" size="sm" variant="ghost" className="text-rose-700 hover:bg-rose-50" onClick={() => onPick(null)}><Trash2 size={14} /> Remove</Button>}
-      </div>
-      <p className="mt-1.5 text-xs text-muted">PNG, JPG or WebP. Large pictures are compressed automatically.</p>
-    </div>
-  </div>;
-}
-
-
 // ------------------------------------------------------------------------------------------ step 1
-export function DetailsStep({ data, errors, photoUrl, onChange, onPhoto, duplicates, onConfirmDifferent, confirmedDifferent, groups, groupData, onGroups }: {
+export function DetailsStep({ data, errors, photoUrl, onChange, onPhoto, duplicates, onConfirmDifferent, confirmedDifferent, groups, groupData, onGroups, quick }: {
+  /** Adding, before "View more": only the full name and mobile number. */
+  quick?: boolean;
   groups: RecipientGroup[]; groupData: Pick<RelationshipData, "groupIds" | "newGroupName">; onGroups: (patch: Partial<RelationshipData>) => void;
   data: DetailsData; errors: Errors; photoUrl: string | null; onChange: (patch: Partial<DetailsData>) => void; onPhoto: (file: File | null) => void;
   duplicates: DuplicateFound["matches"]; onConfirmDifferent: () => void; confirmedDifferent: boolean;
@@ -48,14 +27,18 @@ export function DetailsStep({ data, errors, photoUrl, onChange, onPhoto, duplica
   const types: Array<{ value: RecipientType; label: string }> = [{ value: "EXTERNAL", label: "External" }, { value: "INTERNAL", label: "Internal" }];
   const reason = (code: string) => ({ SAME_MOBILE: "Same mobile number", SAME_EMAIL: "Same email", SAME_NAME: "Same name" }[code] ?? code);
   return <>
-    <PhotoPicker name={data.name} src={photoUrl} onPick={onPhoto} />
-    <div className="mt-5 grid gap-4 sm:grid-cols-2">
+    {/* kept in the browser until the recipient is saved; only a newly chosen photo can be taken away */}
+    {!quick && <ImageDrop noun="photo" src={photoUrl} onPick={onPhoto} onRemove={photoUrl?.startsWith("blob:") ? () => onPhoto(null) : undefined} />}
+    <div className={cn("grid gap-4 sm:grid-cols-2", !quick && "mt-5")}>
       <div className="sm:col-span-2"><InputField label="Full name" required placeholder="Enter full name" autoComplete="off" value={data.name} onChange={(event) => onChange({ name: event.target.value })} error={errors.name} /></div>
-      <PhoneField label="Mobile number" required value={data.mobile} onChange={(mobile) => onChange({ mobile })} error={errors.mobile} />
+      <div className={quick ? "sm:col-span-2" : undefined}><PhoneField label="Mobile number" required value={data.mobile} onChange={(mobile) => onChange({ mobile })} error={errors.mobile} /></div>
+      {!quick && <>
       <InputField label="Email address (optional)" type="email" placeholder="Enter email address" value={data.email} onChange={(event) => onChange({ email: event.target.value })} error={errors.email} />
       <div className="sm:col-span-2"><GroupPicker groups={groups} groupIds={groupData.groupIds} newGroupName={groupData.newGroupName} onChange={onGroups} /></div>
+      </>}
     </div>
 
+    {!quick && <>
     <fieldset className="mt-5">
       <legend className="text-sm font-medium text-ink">Recipient type<RequiredMark /></legend>
       <div className="mt-2 flex flex-wrap gap-2.5">
@@ -65,6 +48,7 @@ export function DetailsStep({ data, errors, photoUrl, onChange, onPhoto, duplica
       </div>
     </fieldset>
     {data.recipientType === "EXTERNAL" && <div className="mt-4 sm:max-w-[calc(50%-0.5rem)]"><InputField label="Company / organisation (optional)" placeholder="Enter company / organisation" value={data.company} onChange={(event) => onChange({ company: event.target.value })} /></div>}
+    </>}
 
     {duplicates.length > 0 && !confirmedDifferent && <div role="alert" className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
       <p className="flex items-center gap-2 text-sm font-semibold text-amber-900"><AlertTriangle size={16} /> This person may already be in your recipients</p>

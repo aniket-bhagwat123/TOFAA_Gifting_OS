@@ -128,7 +128,6 @@ export function BrandColorField({ logo, savedLogoUrl, pickFromSaved, value, onCh
             <Pipette size={18} />
           </button>
         )}
-        <span className="ml-auto rounded-md px-3 py-1.5 text-xs font-semibold text-white" style={{ backgroundColor: applied }}>Preview {applied}</span>
 
         {open && (
           <div ref={panel} className="absolute bottom-full left-0 z-50 mb-2 w-72 max-w-full space-y-3 rounded-2xl border border-line/70 bg-white p-4 shadow-float">
@@ -159,10 +158,10 @@ export function BrandColorField({ logo, savedLogoUrl, pickFromSaved, value, onCh
         )}
       </div>
 
-      <p className="text-xs text-muted">
-        {found.length ? "All colours from the logo. Use the + ball for any other colour." : logo || savedLogoUrl ? "No colours found in this logo (white or light grey). Use the + ball." : "Upload a logo to see its colours, or use the + ball."}
+      {(found.length || logo || savedLogoUrl || applied !== value.toUpperCase()) ? <p className="text-xs text-muted">
+        {found.length ? "All colours from the logo. Use the + ball for any other colour." : logo || savedLogoUrl ? "No colours found in this logo (white or light grey). Use the + ball." : null}
         {applied !== value.toUpperCase() && " Very light colours are deepened a little so button text stays readable."}
-      </p>
+      </p> : null}
     </div>
   );
 }

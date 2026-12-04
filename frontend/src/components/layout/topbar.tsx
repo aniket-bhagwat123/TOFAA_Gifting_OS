@@ -37,8 +37,8 @@ function ClientLogo({ branding }: { branding: ClientBranding }) {
   useEffect(() => setBroken(false), [branding.logoUrl]);
   return branding.logoUrl && !broken
     // eslint-disable-next-line @next/next/no-img-element -- the client's uploaded logo
-    ? <img src={branding.logoUrl} alt={`${branding.name} logo`} title={branding.showSidebarName === false ? undefined : branding.name} onError={() => setBroken(true)} className="h-9 w-auto min-w-9 max-w-[6rem] shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5 lg:hidden" />
-    : <span role="img" aria-label={branding.name} title={branding.showSidebarName === false ? undefined : branding.name} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand text-xs font-bold text-white lg:hidden">{shortName(branding.name)}</span>;
+    ? <img src={branding.logoUrl} alt={`${branding.name} logo`} onError={() => setBroken(true)} className="h-9 w-auto min-w-9 max-w-[6rem] shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5 lg:hidden" />
+    : <span role="img" aria-label={branding.name} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand text-xs font-bold text-white lg:hidden">{shortName(branding.name)}</span>;
 }
 
 export function Topbar({ onMenu, branding }: { onMenu: () => void; branding?: ClientBranding | null }) {
