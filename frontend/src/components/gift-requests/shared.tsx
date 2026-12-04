@@ -7,7 +7,7 @@ export type ReferenceFile = { fileName: string; contentType: string; sizeBytes: 
 export type GiftRequest = {
   id: string; requestCode?: string | null; tenantId: string; recipientId: string; eventId?: string | null; occasionId?: string | null; createdByUserId: string;
   title: string; purpose: string; giftPreferences?: string | null; requestedBudget?: number | string | null; requestedCredits?: number | null;
-  budgetMode?: "SPECIFIC" | "TOFAA_RECOMMEND"; budgetMin?: number | string | null; budgetMax?: number | string | null;
+  budgetMin?: number | string | null; budgetMax?: number | string | null;
   deliveryDate?: string | null; initiatedVia?: string | null; relationship?: string | null; relationshipContext?: string | null;
   interests?: string[]; giftStyle?: "PREMIUM" | "THOUGHTFUL" | "PERSONALISED" | null; deliveryAddress?: string | null; giftPurpose?: string | null;
   message?: string | null; specialInstructions?: string | null; referenceFile?: ReferenceFile | null; status: GiftStatus;
@@ -64,13 +64,24 @@ export function parseBudget(text: string): { min: number; max: number } | null |
   const [min, max = min] = numbers;
   return min > max ? "invalid" : { min, max };
 }
+/** Formats numeric tokens in a budget input using Indian comma grouping (e.g. 1,00,000), preserving decimals and ranges. */
+export function formatBudgetInput(value: string): string {
+  return value.replace(/[₹,]/g, "").replace(/\d+(?:\.\d*)?/g, (token) => {
+    const dot = token.indexOf(".");
+    const intPart = (dot === -1 ? token : token.slice(0, dot)).replace(/^0+(?=\d)/, "");
+    const decPart = dot === -1 ? "" : token.slice(dot);
+    if (intPart.length <= 3) return intPart + decPart;
+    const head = intPart.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",");
+    return `${head},${intPart.slice(-3)}${decPart}`;
+  });
+}
+
 export const budgetText = (min?: number | string | null, max?: number | string | null) => {
   if (min === null || min === undefined || max === null || max === undefined) return "";
-  return Number(min) === Number(max) ? String(Number(max)) : `${Number(min)} - ${Number(max)}`;
+  return Number(min) === Number(max) ? num(Number(max)) : `${num(Number(min))} – ${num(Number(max))}`;
 };
-/** "₹3,00,000 – ₹5,00,000", or "TOFAA to recommend" when the client asked for a suggestion. */
-export function budgetLabel(request: Pick<GiftRequest, "budgetMode" | "budgetMin" | "budgetMax" | "requestedBudget">) {
-  if (request.budgetMode === "TOFAA_RECOMMEND") return "TOFAA to recommend";
+/** "₹3,00,000 – ₹5,00,000" */
+export function budgetLabel(request: Pick<GiftRequest, "budgetMin" | "budgetMax" | "requestedBudget">) {
   const max = request.budgetMax ?? request.requestedBudget;
   if (max === null || max === undefined || max === "") return "—";
   const min = request.budgetMin ?? max;

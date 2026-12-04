@@ -106,12 +106,9 @@ def _request_context(d: dict[str, Any]) -> str:
     parts = []
     if d.get("requestCode"):
         parts.append(f"Request #{str(d['requestCode']).lstrip('#')}")
-    if d.get("budgetMode") == "TOFAA_RECOMMEND":
-        parts.append("Budget: TOFAA to recommend")
-    else:
-        low, high = _number(d.get("budgetMin")), _number(d.get("budgetMax") or d.get("requestedBudget"))
-        if high:
-            parts.append(f"Budget {inr(low)} – {inr(high)}" if low and low != high else f"Budget {inr(high)}")
+    low, high = _number(d.get("budgetMin")), _number(d.get("budgetMax") or d.get("requestedBudget"))
+    if high:
+        parts.append(f"Budget {inr(low)} – {inr(high)}" if low and low != high else f"Budget {inr(high)}")
     if d.get("deliveryDate"):
         parts.append(f"Deliver by {_date(d['deliveryDate'])}")
     if d.get("statusNote"):

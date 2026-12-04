@@ -78,7 +78,7 @@ def test_gift_proposal_requires_named_nonnegative_options():
 
 def test_draft_only_needs_recipient_and_a_source():
     draft = GiftRequestCreate(recipientId=RECIPIENT_ID, occasionId=OCCASION_ID)
-    assert draft.title is None and draft.purpose is None and draft.budget_mode == "SPECIFIC"
+    assert draft.title is None and draft.purpose is None
 
 
 def test_form_fields_are_validated():
@@ -100,3 +100,13 @@ def test_form_fields_are_validated():
     )
     assert request.interests == ["Sports", "Books"]
     assert request.budget_max == Decimal("500000")
+
+
+def test_old_budget_mode_is_ignored_but_recommend_is_rejected():
+    from pydantic import ValidationError
+
+    from src.modules.gift_requests.schemas import GiftRequestUpdate
+
+    assert GiftRequestUpdate.model_validate({"budgetMode": "SPECIFIC", "message": "hi"}).message == "hi"
+    with pytest.raises(ValidationError):
+        GiftRequestUpdate.model_validate({"budgetMode": "TOFAA_RECOMMEND", "message": "hi"})

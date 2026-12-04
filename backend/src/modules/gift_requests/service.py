@@ -64,7 +64,7 @@ SUBMIT_LABELS = {
     "recipient_id": "who the gift is for",
     "occasion": "an occasion or event",
     "delivery_date": "the required delivery date",
-    "budget": "a gift budget (or let TOFAA recommend one)",
+    "budget": "a gift budget",
     "relationship": "the relationship with the recipient",
 }
 
@@ -116,12 +116,7 @@ class GiftRequestService:
         current = current or {}
         if values.get("interests", "") is None:
             values.pop("interests")
-        if values.get("budget_mode", "") is None:
-            values.pop("budget_mode")
-        mode = values.get("budget_mode", current.get("budget_mode", "SPECIFIC"))
-        if mode == "TOFAA_RECOMMEND":
-            values.update({"budget_min": None, "budget_max": None, "requested_budget": None, "requested_credits": None})
-        elif "budget_max" in values or "budget_min" in values:
+        if "budget_max" in values or "budget_min" in values:
             high = values.get("budget_max", current.get("budget_max"))
             low = values.get("budget_min", current.get("budget_min"))
             if high is None and low is not None:
@@ -694,7 +689,7 @@ class GiftRequestService:
             missing.append("delivery_date")
         elif date.fromisoformat(str(row["delivery_date"])) < date.today():
             raise HTTPException(status_code=422, detail="The delivery date is in the past. Pick a new date before submitting.")
-        if row.get("budget_mode", "SPECIFIC") == "SPECIFIC" and not (row.get("budget_max") or row.get("requested_budget")):
+        if not (row.get("budget_max") or row.get("requested_budget")):
             missing.append("budget")
         if not row.get("relationship"):
             missing.append("relationship")

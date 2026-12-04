@@ -3,7 +3,7 @@
 import { canAddRecipient, NoPeople } from "@/components/recipients/no-people";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, FileText, Gift, Heart, Lightbulb, MapPin, MessageSquare, Pencil, Plus, ShieldCheck, Star, Target, UploadCloud, User, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown, FileText, Gift, Heart, IndianRupee, Lightbulb, MapPin, MessageSquare, Pencil, Plus, Star, UploadCloud, User, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { moduleConfig } from "@/features/modules/module-config";
 import { loadAllModuleRecords } from "@/features/modules/module-utils";
@@ -16,7 +16,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Sheet } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { GIFT_PURPOSES, GIFT_STYLES, INTERESTS, RELATIONSHIPS, type GiftRequest, budgetLabel, budgetText, codeOf, creditsFor, day, labelFrom, num, parseBudget, shortDay, useTenantId } from "./shared";
+import { GIFT_PURPOSES, GIFT_STYLES, INTERESTS, RELATIONSHIPS, type GiftRequest, budgetLabel, budgetText, codeOf, creditsFor, day, formatBudgetInput, labelFrom, parseBudget, shortDay, useTenantId } from "./shared";
 import { normaliseMobile } from "@/components/recipients/wizard/wizard-types";
 import { contactLine, splitContact } from "@/lib/contact-note";
 import { ContactMobile, contactMobileProblem } from "@/components/recipients/contact-mobile";
@@ -25,21 +25,17 @@ type Row = Record<string, unknown>;
 type Style = "PREMIUM" | "THOUGHTFUL" | "PERSONALISED";
 type Form = {
   recipientId: string; source: "occasion" | "event"; occasionId: string; eventId: string; deliveryDate: string;
-  budgetMode: "SPECIFIC" | "TOFAA_RECOMMEND"; budget: string;
+  budget: string;
   relationship: string; relationshipContext: string; interests: string[]; giftStyle: Style | ""; specialInstructions: string;
   deliveryAddress: string | null; message: string; giftPurpose: string; pocName: string; pocMobile: string;
 };
 type Errors = Partial<Record<"recipientId" | "source" | "deliveryDate" | "budget" | "relationship" | "file" | "poc", string>>;
 
 const EMPTY: Form = {
-  recipientId: "", source: "occasion", occasionId: "", eventId: "", deliveryDate: "", budgetMode: "SPECIFIC", budget: "",
+  recipientId: "", source: "occasion", occasionId: "", eventId: "", deliveryDate: "", budget: "",
   relationship: "", relationshipContext: "", interests: [], giftStyle: "", specialInstructions: "", deliveryAddress: null, message: "", giftPurpose: "", pocName: "", pocMobile: "",
 };
-const STEPS = [
-  { title: "Basic Details", hint: "Recipient, occasion & budget" },
-  { title: "Gift Preferences", hint: "Your preferences" },
-  { title: "Additional Details", hint: "Address, message & more" },
-];
+const STEPS = ["Basic Details", "Gift Preferences", "Additional Details"];
 const FILE_TYPES = ["image/jpeg", "image/png", "application/pdf"];
 const MAX_FILE = 5 * 1024 * 1024;
 const control = "min-h-[2.65rem] w-full rounded-xl border bg-white px-3 py-2 text-sm text-ink outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15 disabled:bg-slate-50 disabled:text-slate-400";
@@ -57,9 +53,9 @@ function Label({ id, children, required, optional }: { id: string; children: Rea
 }
 const FieldError = ({ id, message }: { id: string; message?: string }) => (message ? <p id={id} role="alert" className="mt-1.5 text-sm text-rose-600">{message}</p> : null);
 
-function Section({ icon, title, subtitle, children, className }: { icon: ReactNode; title: string; subtitle: string; children: ReactNode; className?: string }) {
+function Section({ icon, title, subtitle, children, className }: { icon: ReactNode; title: string; subtitle?: string; children: ReactNode; className?: string }) {
   return <section className={cn("rounded-2xl border border-line/70 bg-emerald-50/30 p-5", className)}>
-    <div className="mb-4 flex items-start gap-3"><span className="mt-0.5 text-brand">{icon}</span><div><h3 className="text-lg font-semibold text-ink">{title}</h3><p className="text-sm text-muted">{subtitle}</p></div></div>
+    <div className={cn("mb-4 flex gap-3", subtitle ? "items-start" : "items-center")}><span className={cn("text-brand", subtitle && "mt-0.5")}>{icon}</span><div><h3 className="text-lg font-semibold text-ink">{title}</h3>{subtitle && <p className="text-sm text-muted">{subtitle}</p>}</div></div>
     {children}
   </section>;
 }
@@ -72,7 +68,7 @@ function Summary({ rows }: { rows: Array<{ icon: ReactNode; label: string; value
         {rows.map((row) => <div key={row.label} className="flex items-start gap-3"><span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">{row.icon}</span><div className="min-w-0"><dt className="text-xs text-muted">{row.label}</dt><dd className="break-words text-sm font-semibold text-ink">{row.value || "—"}</dd></div></div>)}
       </dl>
     </div>
-    <p className="flex items-start gap-3 rounded-2xl bg-amber-50 px-4 py-3.5 text-sm text-amber-900"><Lightbulb size={20} className="mt-0.5 shrink-0 text-amber-500" /><span><strong>Tip:</strong> You can always update the budget and details later.</span></p>
+    <p className="flex items-start gap-3 rounded-2xl bg-amber-50 px-4 py-3.5 text-sm text-amber-900"><Lightbulb size={20} className="mt-0.5 shrink-0 text-amber-500" /><span><strong>Tip:</strong> Not sure about preferences? You can leave these blank. Our gifting team can help curate suitable options.</span></p>
   </aside>;
 }
 
@@ -154,6 +150,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   const [dragging, setDragging] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const budgetInput = useRef<HTMLInputElement>(null);
   const editing = !!requestId;
 
   const setForm = (patch: Partial<Form>) => { setFormState((current) => ({ ...current, ...patch })); setDirty(true); };
@@ -180,7 +177,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
           const contact = splitContact(request.specialInstructions ?? "");
           setFormState({
             recipientId: request.recipientId, source: request.eventId ? "event" : "occasion", occasionId: request.occasionId ?? "", eventId: request.eventId ?? "",
-            deliveryDate: request.deliveryDate ?? "", budgetMode: request.budgetMode ?? "SPECIFIC", budget: budgetText(request.budgetMin ?? request.requestedBudget, request.budgetMax ?? request.requestedBudget),
+            deliveryDate: request.deliveryDate ?? "", budget: budgetText(request.budgetMin ?? request.requestedBudget, request.budgetMax ?? request.requestedBudget),
             relationship: request.relationship ?? "", relationshipContext: request.relationshipContext ?? "", interests: request.interests ?? [],
             giftStyle: request.giftStyle ?? "", specialInstructions: contact.instructions, pocName: contact.name, pocMobile: contact.mobile, deliveryAddress: request.deliveryAddress ?? null, message: request.message ?? "", giftPurpose: request.giftPurpose ?? "",
           });
@@ -233,7 +230,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   const address = form.deliveryAddress ?? addressOf(recipient);
   const budget = parseBudget(form.budget);
   const credits = budget && budget !== "invalid" ? creditsFor(budget.max, unitPriceMinor) : null;
-  const budgetSummary = form.budgetMode === "TOFAA_RECOMMEND" ? "TOFAA to recommend" : budget && budget !== "invalid" ? budgetLabel({ budgetMode: "SPECIFIC", budgetMin: budget.min, budgetMax: budget.max }) : "";
+  const budgetSummary = budget && budget !== "invalid" ? budgetLabel({ budgetMin: budget.min, budgetMax: budget.max }) : "";
 
   const pocMobile = form.pocMobile.trim() ? normaliseMobile(form.pocMobile) : "";
   const instructions = [form.specialInstructions.trim(), contactLine(form.pocName, pocMobile)].filter(Boolean).join("\n");
@@ -254,10 +251,8 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
       if (!sourceValue) next.source = "Please choose an occasion or event.";
       if (!form.deliveryDate) next.deliveryDate = "Please pick the required delivery date.";
       else if (form.deliveryDate < isoToday()) next.deliveryDate = "The delivery date can't be in the past.";
-      if (form.budgetMode === "SPECIFIC") {
-        if (!form.budget.trim()) next.budget = "Enter a budget, or let TOFAA recommend one.";
-        else if (budget === "invalid") next.budget = "Enter an amount like 50,000 or a range like 3,00,000 – 5,00,000.";
-      }
+      if (!form.budget.trim()) next.budget = "Enter a budget.";
+      else if (budget === "invalid") next.budget = "Enter an amount like 50,000 or a range like 3,00,000 – 5,00,000.";
     }
     if (target === 1 && !form.relationship) next.relationship = "Please choose your relationship with the recipient.";
     setErrors((current) => ({ ...current, ...next }));
@@ -275,13 +270,13 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
     const base = `/tenants/${tenantId}/gift-requests`;
     const personName = String(recipient?.name ?? "");
     const name = sourceName || "Gift";
-    const range = budget && budget !== "invalid" && form.budgetMode === "SPECIFIC" ? budget : null;
+    const range = budget && budget !== "invalid" ? budget : null;
     const body: Record<string, unknown> = {
       title: `${name} gift${personName ? ` for ${personName}` : ""}`,
       purpose: form.giftPurpose ? `${labelFrom(GIFT_PURPOSES, form.giftPurpose)} gift for ${name.toLowerCase()}` : `A thoughtful gift for ${name.toLowerCase()}`,
       recipientId: form.recipientId,
       occasionId: form.source === "occasion" ? form.occasionId : null, eventId: form.source === "event" ? form.eventId : null,
-      deliveryDate: form.deliveryDate || null, budgetMode: form.budgetMode,
+      deliveryDate: form.deliveryDate || null,
       budgetMin: range?.min ?? null, budgetMax: range?.max ?? null, requestedBudget: range?.max ?? null, requestedCredits: credits,
       relationship: form.relationship || null, relationshipContext: form.relationshipContext.trim() || null,
       interests: form.interests, giftStyle: form.giftStyle || null, deliveryAddress: address.trim() || null,
@@ -312,7 +307,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
       return;
     }
     if (form.deliveryDate && form.deliveryDate < isoToday()) { setStep(0); setErrors({ deliveryDate: "The delivery date can't be in the past." }); return; }
-    if (budget === "invalid" && form.budgetMode === "SPECIFIC") { setStep(0); setErrors({ budget: "Enter an amount like 50,000 or a range like 3,00,000 – 5,00,000." }); return; }
+    if (budget === "invalid") { setStep(0); setErrors({ budget: "Enter an amount like 50,000 or a range like 3,00,000 – 5,00,000." }); return; }
     if (!checkPoc()) return;
     setBusy("draft");
     try {
@@ -378,85 +373,106 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
   }
 
   return <><Sheet open onClose={addingPerson || addingOccasion ? ignore : requestClose} locked={!!busy} labelledBy="gr-wizard-title" className="flex max-w-5xl flex-col overflow-hidden !p-0 max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:rounded-none">
-    <header className="flex items-start gap-3 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:gap-4 sm:px-8 sm:pb-4 sm:pt-6">
+    <header className="flex items-center gap-3 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:gap-4 sm:px-8 sm:pb-4 sm:pt-6">
       <span className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand sm:flex"><Gift size={26} /></span>
-      <div className="min-w-0 flex-1"><h2 id="gr-wizard-title" className="text-lg font-bold text-ink sm:text-2xl">{editing ? "Edit gift request" : "New gift request"}</h2>
-        <p className="hidden text-sm text-muted sm:block">{step === 0 ? "Share a few details. TOFAA will curate thoughtful gift options for you." : "Share more details about the gift. TOFAA will curate the best options for you."}</p></div>
+      <div className="min-w-0 flex-1"><h2 id="gr-wizard-title" className="text-lg font-bold text-ink sm:text-2xl">{editing ? "Edit gift request" : "New gift request"}</h2></div>
       <button type="button" aria-label="Close" onClick={requestClose} className="flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-slate-100 hover:text-ink"><X size={20} /></button>
     </header>
 
     {content ?? <form noValidate onSubmit={(event) => { event.preventDefault(); if (step < 2) next(); else void submit(); }} className="flex min-h-0 flex-1 flex-col">
-      <ol aria-label="Progress" className="grid grid-cols-3 gap-2 border-y border-line/60 px-4 py-2.5 sm:px-8 sm:py-4">
-        {STEPS.map((item, index) => {
-          const complete = index < step;
-          return <li key={item.title} aria-current={index === step ? "step" : undefined}>
-            <button type="button" onClick={() => go(index)} className="flex w-full items-center justify-center gap-3 text-left sm:justify-start">
-              <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold", complete ? "bg-brand text-white" : index === step ? "bg-brand text-white ring-4 ring-brand/15" : "border border-line bg-white text-muted")}>{complete ? <Check size={17} /> : index + 1}</span>
-              <span className="hidden min-w-0 sm:block"><span className={cn("block truncate text-sm font-semibold", index <= step ? "text-ink" : "text-muted")}>{item.title}</span><span className="block truncate text-xs text-muted">{item.hint}</span></span>
-            </button>
-          </li>;
-        })}
-      </ol>
+      <nav aria-label="Progress" className="border-y border-line/60 bg-slate-50/40 px-4 py-3 sm:px-8 sm:py-4">
+        <ol className="mx-auto grid max-w-2xl grid-cols-3">
+          {STEPS.map((title, index) => {
+            const complete = index < step;
+            const current = index === step;
+            return <li key={title} aria-current={current ? "step" : undefined} className="relative flex flex-col items-center">
+              {index > 0 && <span aria-hidden className={cn("absolute left-[calc(-50%+1.375rem)] right-[calc(50%+1.375rem)] top-4 h-0.5 -translate-y-1/2 rounded-full transition-colors sm:left-[calc(-50%+1.625rem)] sm:right-[calc(50%+1.625rem)] sm:top-[1.125rem]", index <= step ? "bg-brand" : "bg-line")} />}
+              <button type="button" onClick={() => go(index)} className="group relative z-10 flex flex-col items-center gap-1.5 rounded-xl px-2 text-center">
+                <span className={cn("flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition-all sm:h-9 sm:w-9 sm:text-sm", complete ? "bg-brand text-white" : current ? "border-2 border-brand bg-brand-soft text-brand ring-4 ring-brand/15" : "border border-line bg-white text-muted group-hover:border-slate-300 group-hover:text-ink")}>{complete ? <Check size={16} strokeWidth={2.5} /> : index + 1}</span>
+                <span className={cn("text-[11px] leading-tight sm:text-xs", current ? "font-semibold text-ink" : complete ? "font-medium text-ink" : "font-medium text-muted")}>{title}</span>
+              </button>
+            </li>;
+          })}
+        </ol>
+      </nav>
 
       <div className="scroll-clean min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-8 sm:py-6">
         {step === 0 && <div className="space-y-5">
           <h3 className="text-base font-bold text-ink sm:text-xl">1. Basic details</h3>
           <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
             <div>
-              <span id="gr-recipient" className="mb-1.5 block text-sm font-medium text-ink">Who is it for?<RequiredMark /></span>
+              <span id="gr-recipient" className="mb-1.5 block text-sm font-medium text-ink">Recipient<RequiredMark /></span>
               <SearchableSelect name="recipientId" labelId="gr-recipient" options={recipients.map((row) => ({ id: String(row.id), label: String(row.name ?? "Unnamed"), searchText: `${String((row.address as Row | undefined)?.city ?? "")} ${String(row.mobileNumber ?? "")}` }))} value={form.recipientId} loading={false} loadError={null} placeholder="Search or select a recipient" error={errors.recipientId} required onAdd={canAddRecipient(user, tenantId) ? (name) => setAddRequest({ name }) : undefined} onChange={(value) => { setForm({ recipientId: value, ...(form.source === "event" ? { eventId: "" } : {}), deliveryAddress: null }); clear("recipientId"); }} />
               <FieldError id="gr-recipient-error" message={errors.recipientId} />
               <NoPeople tenantId={tenantId} empty={!recipients.length} link onAdded={personAdded} onOpenChange={setAddingPerson} request={addRequest} />
             </div>
             <div>
-              <span id="gr-source" className="mb-1.5 block text-sm font-medium text-ink">Occasion or event<RequiredMark /></span>
+              <span id="gr-source" className="mb-1.5 block text-sm font-medium text-ink">Occasion<RequiredMark /></span>
               <SearchableSelect name="source" labelId="gr-source" options={sourceOptions} value={sourceValue} loading={false} loadError={null} placeholder="Select an occasion or event" error={errors.source} required addLabel="Create occasion" addTo="your occasions and events" onAdd={canCreateOccasion ? (name) => setOccasionRequest({ name }) : undefined} onChange={(value) => { const [kind, id] = value.split(":"); setForm(kind === "event" ? { source: "event", eventId: id, occasionId: "" } : { source: "occasion", occasionId: id, eventId: "" }); clear("source"); }} />
               <FieldError id="gr-source-error" message={errors.source} />
               {canCreateOccasion && <NewOccasion key={tenantId} tenantId={tenantId!} request={occasionRequest} defaultDay={form.deliveryDate} open={addingOccasion} onOpenChange={setAddingOccasion}
                 onCreated={(occasion) => { setOccasions((current) => [...current, occasion]); setForm({ source: "occasion", occasionId: String(occasion.id), eventId: "" }); clear("source"); }} />}
             </div>
-            <DatePickerField id="gr-delivery" label="Required delivery date" required value={form.deliveryDate} onChange={(value) => { setForm({ deliveryDate: value }); clear("deliveryDate"); }} error={errors.deliveryDate} minDate={today()} placeholder="Select date" />
+            <DatePickerField id="gr-delivery" label="Deliver by" required value={form.deliveryDate} onChange={(value) => { setForm({ deliveryDate: value }); clear("deliveryDate"); }} error={errors.deliveryDate} minDate={today()} placeholder="Select date" />
             <div>
-              <Label id="gr-budget" required={form.budgetMode === "SPECIFIC"}>Gift budget (₹)</Label>
-              <input id="gr-budget" inputMode="decimal" autoComplete="off" disabled={form.budgetMode === "TOFAA_RECOMMEND"} value={form.budget} onChange={(event) => { setForm({ budget: event.target.value }); clear("budget"); }} aria-invalid={!!errors.budget} aria-describedby={errors.budget ? "gr-budget-error" : undefined} placeholder={form.budgetMode === "TOFAA_RECOMMEND" ? "TOFAA will recommend a budget" : "Enter budget"} className={cn(control, errors.budget ? "border-rose-400" : "border-line")} />
+              <Label id="gr-budget" required>Gift budget (₹)</Label>
+              <div className="relative">
+                <IndianRupee size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
+                <input
+                  ref={budgetInput}
+                  id="gr-budget"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={form.budget}
+                  onChange={(event) => {
+                    const input = event.target;
+                    const raw = input.value;
+                    const caret = input.selectionStart ?? raw.length;
+                    const charsBefore = raw.slice(0, caret).replace(/[₹,]/g, "").length;
+                    const formatted = formatBudgetInput(raw);
+                    setForm({ budget: formatted });
+                    clear("budget");
+                    requestAnimationFrame(() => {
+                      const el = budgetInput.current;
+                      if (!el || document.activeElement !== el) return;
+                      let seen = 0;
+                      let nextPos = formatted.length;
+                      for (let i = 0; i < formatted.length; i += 1) {
+                        if (formatted[i] !== ",") seen += 1;
+                        if (seen >= charsBefore) { nextPos = i + 1; break; }
+                      }
+                      if (charsBefore === 0) nextPos = 0;
+                      el.setSelectionRange(nextPos, nextPos);
+                    });
+                  }}
+                  aria-invalid={!!errors.budget}
+                  aria-describedby={errors.budget ? "gr-budget-error" : undefined}
+                  placeholder="Enter amount"
+                  className={cn(control, "pl-[2.625rem]", errors.budget ? "border-rose-400" : "border-line")}
+                />
+              </div>
               <FieldError id="gr-budget-error" message={errors.budget} />
-              {!errors.budget && credits !== null && form.budgetMode === "SPECIFIC" && <p className="mt-1.5 text-xs text-muted">About {num(credits)} credits at the upper end of your budget.</p>}
-              <label className="mt-2 flex min-h-8 cursor-pointer items-center gap-2 text-sm text-ink"><input type="checkbox" checked={form.budgetMode === "TOFAA_RECOMMEND"} onChange={(event) => { setForm({ budgetMode: event.target.checked ? "TOFAA_RECOMMEND" : "SPECIFIC" }); clear("budget"); }} className="h-4 w-4 rounded border-line accent-brand" /> Let TOFAA recommend a budget</label>
             </div>
           </div>
-
-          <fieldset className="grid gap-4 rounded-2xl border border-line/70 bg-emerald-50/40 p-5 md:grid-cols-[1fr_auto] md:items-center">
-            <legend className="sr-only">Budget preference</legend>
-            <div className="flex items-start gap-3"><Target size={22} className="mt-0.5 shrink-0 text-brand" /><div><p className="font-semibold text-ink">Budget preference</p><p className="text-sm text-muted">You can set a specific budget or let TOFAA suggest the right value based on the occasion and relationship.</p></div></div>
-            <div className="space-y-2.5">
-              {([["SPECIFIC", "I have a budget"], ["TOFAA_RECOMMEND", "Let TOFAA recommend"]] as const).map(([value, label]) => <label key={value} className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm text-ink"><input type="radio" name="budgetMode" checked={form.budgetMode === value} onChange={() => { setForm({ budgetMode: value }); clear("budget"); }} className="h-4 w-4 accent-brand" />{label}</label>)}
-            </div>
-          </fieldset>
         </div>}
 
         {step === 1 && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
           <div className="space-y-5">
-            <Section icon={<Heart size={24} />} title="Relationship & Context" subtitle="Help us understand the relationship for a more thoughtful gift.">
-              <div className="grid gap-4 md:grid-cols-2">
-                <div>
-                  <Label id="gr-relationship" required>Relationship with recipient</Label>
-                  <div className="relative">
-                    <select id="gr-relationship" value={form.relationship} onChange={(event) => { setForm({ relationship: event.target.value }); clear("relationship"); }} aria-invalid={!!errors.relationship} aria-describedby={errors.relationship ? "gr-relationship-error" : undefined} className={cn(control, "appearance-none pr-10", !form.relationship && "text-slate-400", errors.relationship ? "border-rose-400" : "border-line")}>
-                      <option value="">Select relationship</option>
-                      {[...RELATIONSHIPS, ...(form.relationship && !RELATIONSHIPS.includes(form.relationship) ? [form.relationship] : [])].map((option) => <option key={option} value={option}>{option}</option>)}
-                    </select>
-                    <ChevronDown size={16} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted" />
-                  </div>
-                  <FieldError id="gr-relationship-error" message={errors.relationship} />
+            <Section icon={<Heart size={24} />} title="Relationship">
+              <div className="max-w-md">
+                <Label id="gr-relationship" required>Relationship with recipient</Label>
+                <div className="relative">
+                  <select id="gr-relationship" value={form.relationship} onChange={(event) => { setForm({ relationship: event.target.value }); clear("relationship"); }} aria-invalid={!!errors.relationship} aria-describedby={errors.relationship ? "gr-relationship-error" : undefined} className={cn(control, "appearance-none pr-10", !form.relationship && "text-slate-400", errors.relationship ? "border-rose-400" : "border-line")}>
+                    <option value="">Select relationship</option>
+                    {[...RELATIONSHIPS, ...(form.relationship && !RELATIONSHIPS.includes(form.relationship) ? [form.relationship] : [])].map((option) => <option key={option} value={option}>{option}</option>)}
+                  </select>
+                  <ChevronDown size={16} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted" />
                 </div>
-                <div>
-                  <Label id="gr-context" optional>Context</Label>
-                  <input id="gr-context" value={form.relationshipContext} maxLength={200} onChange={(event) => setForm({ relationshipContext: event.target.value })} placeholder="Enter relationship context" className={cn(control, "border-line")} />
-                </div>
+                <FieldError id="gr-relationship-error" message={errors.relationship} />
               </div>
             </Section>
 
-            <Section icon={<Star size={24} />} title="Gift Preferences" subtitle="Share any preferences or interests, if known.">
+            <Section icon={<Star size={24} />} title="Gift Preferences">
               <div className="grid gap-5 md:grid-cols-[1fr_auto]">
                 <div>
                   <p id="gr-interests" className="mb-2 text-sm font-medium text-ink">Interests / Preferences</p>
@@ -487,24 +503,24 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
               </div>
             </Section>
 
-            <Section icon={<FileText size={24} />} title="Special Instructions" subtitle="Any specific instructions for TOFAA team.">
+            <Section icon={<FileText size={24} />} title="Special Instructions">
               <textarea id="gr-instructions" aria-label="Special instructions" value={form.specialInstructions} maxLength={500} rows={3} onChange={(event) => setForm({ specialInstructions: event.target.value })} placeholder="Enter special instructions" className={cn(control, "resize-none border-line")} />
               <p className="mt-1 text-right text-xs text-muted">{form.specialInstructions.length} / 500</p>
             </Section>
           </div>
           <Summary rows={[
             { icon: <User size={17} />, label: "Recipient", value: String(recipient?.name ?? "") }, { icon: <Gift size={17} />, label: "Occasion", value: sourceName },
-            { icon: <CalendarDays size={16} />, label: "Delivery Date", value: form.deliveryDate ? day(form.deliveryDate) : "" }, { icon: <span className="text-base font-bold">₹</span>, label: "Budget Range", value: budgetSummary },
+            { icon: <CalendarDays size={16} />, label: "Delivery Date", value: form.deliveryDate ? day(form.deliveryDate) : "" }, { icon: <span className="text-base font-bold">₹</span>, label: "Gift Budget", value: budgetSummary },
           ]} />
         </div>}
 
         {step === 2 && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
           <div className="space-y-4">
-            <Section icon={<MapPin size={24} />} title="Delivery Address" subtitle="Where should we deliver the gift?">
+            <Section icon={<MapPin size={24} />} title="Delivery Address">
               {form.deliveryAddress === null && !address ? <p className="mb-3 text-sm text-muted">This recipient has no address saved. Enter where the gift should go.</p> : null}
               <AddressRow value={address} onChange={(value) => setForm({ deliveryAddress: value })} startEditing={!address} />
             </Section>
-            <Section icon={<User size={24} />} title="Person of contact" subtitle="Optional. Who should we call about this delivery?">
+            <Section icon={<User size={24} />} title="Delivery Contact">
               <div className="max-w-md space-y-3">
                 <div>
                   <Label id="gr-poc-name">Name</Label>
@@ -518,11 +534,11 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
               </div>
             </Section>
             <div className="grid gap-4 md:grid-cols-2">
-              <Section icon={<MessageSquare size={22} />} title="Personal Message" subtitle="Add a personal note with the gift.">
+              <Section icon={<MessageSquare size={22} />} title="Personal Message">
                 <textarea aria-label="Personal message" value={form.message} maxLength={300} rows={4} onChange={(event) => setForm({ message: event.target.value })} placeholder="Enter message" className={cn(control, "resize-none border-line")} />
                 <p className="mt-1 text-right text-xs text-muted">{form.message.length} / 300</p>
               </Section>
-              <Section icon={<FileText size={22} />} title="Attach Reference" subtitle="Share any reference image or document.">
+              <Section icon={<FileText size={22} />} title="Attach Reference">
                 <input ref={fileInput} type="file" accept="image/jpeg,image/png,application/pdf" className="sr-only" tabIndex={-1} aria-label="Attach reference file" onChange={(event) => { chooseFile(event.target.files?.[0]); event.target.value = ""; }} />
                 <div className="flex gap-3">
                   <div role="button" tabIndex={0} onClick={() => fileInput.current?.click()} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); fileInput.current?.click(); } }}
@@ -537,7 +553,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
                 </div>
                 <FieldError id="gr-file-error" message={errors.file} />
               </Section>
-              <Section icon={<Star size={22} />} title="Gift Purpose" subtitle="What is the intention behind this gift?">
+              <Section icon={<Star size={22} />} title="Gift Purpose">
                 <div className="relative">
                   <select id="gr-purpose" aria-label="Gift purpose" value={form.giftPurpose} onChange={(event) => setForm({ giftPurpose: event.target.value })} className={cn(control, "appearance-none border-line pr-10", !form.giftPurpose && "text-slate-400")}>
                     <option value="">Select purpose</option>
@@ -546,15 +562,14 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
                   <ChevronDown size={16} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted" />
                 </div>
               </Section>
-              <Section icon={<FileText size={22} />} title="Special Instructions" subtitle="Any specific instructions for TOFAA team.">
+              <Section icon={<FileText size={22} />} title="Special Instructions">
                 <textarea aria-label="Special instructions" value={form.specialInstructions} maxLength={500} rows={2} onChange={(event) => setForm({ specialInstructions: event.target.value })} placeholder="Enter special instructions" className={cn(control, "resize-none border-line")} />
               </Section>
             </div>
-            <p className="flex items-start gap-3 rounded-2xl border border-line/70 bg-emerald-50/40 px-5 py-4 text-sm text-ink"><ShieldCheck size={22} className="mt-0.5 shrink-0 text-brand" /><span><strong className="block">Compliance Note</strong><span className="text-muted">Gifts to certain individuals (e.g. public officials) may require additional compliance review.</span></span></p>
           </div>
           <Summary rows={[
             { icon: <User size={17} />, label: "Recipient", value: String(recipient?.name ?? "") }, { icon: <Gift size={17} />, label: "Occasion", value: sourceName },
-            { icon: <CalendarDays size={16} />, label: "Delivery Date", value: form.deliveryDate ? day(form.deliveryDate) : "" }, { icon: <span className="text-base font-bold">₹</span>, label: "Budget Range", value: budgetSummary },
+            { icon: <CalendarDays size={16} />, label: "Delivery Date", value: form.deliveryDate ? day(form.deliveryDate) : "" }, { icon: <span className="text-base font-bold">₹</span>, label: "Gift Budget", value: budgetSummary },
             { icon: <Users size={17} />, label: "Relationship", value: form.relationship },
             { icon: <Star size={17} />, label: "Gift Style", value: GIFT_STYLES.find((item) => item.value === form.giftStyle)?.label }, { icon: <MessageSquare size={17} />, label: "Message", value: form.message.trim() },
           ]} />
@@ -565,7 +580,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
         {step === 0 ? <Button variant="ghost" disabled={!!busy} onClick={requestClose}>Cancel</Button> : <Button variant="secondary" disabled={!!busy} onClick={() => setStep(step - 1)}><ArrowLeft size={17} /> Back</Button>}
         <div className="flex gap-2 sm:gap-3">
           <Button variant="secondary" disabled={!!busy} onClick={() => void saveDraft()}>{busy === "draft" ? "Saving…" : "Save draft"}</Button>
-          {step < 2 ? <Button type="submit" disabled={!!busy}>{step === 0 ? "Next" : <><span className="sm:hidden">Next</span><span className="hidden sm:inline">Continue to Additional Details</span></>} <ArrowRight size={17} /></Button>
+          {step < 2 ? <Button type="submit" disabled={!!busy}>Next <ArrowRight size={17} /></Button>
             : <Button type="submit" disabled={!!busy}>{busy === "submit" ? "Submitting…" : <>Submit<span className="hidden sm:inline">to TOFAA</span></>} <ArrowRight size={17} /></Button>}
         </div>
       </footer>

@@ -25,11 +25,6 @@ class GiftRequestStatus(StrEnum):
     CANCELLED = "CANCELLED"
 
 
-class BudgetMode(StrEnum):
-    SPECIFIC = "SPECIFIC"
-    TOFAA_RECOMMEND = "TOFAA_RECOMMEND"
-
-
 class GiftStyle(StrEnum):
     PREMIUM = "PREMIUM"
     THOUGHTFUL = "THOUGHTFUL"
@@ -70,7 +65,6 @@ class GiftRequestFields(BaseModel):
     purpose: str | None = Field(default=None, min_length=1, max_length=2000)
     gift_preferences: str | None = Field(default=None, max_length=2000)
     requested_budget: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
-    budget_mode: BudgetMode = BudgetMode.SPECIFIC
     budget_min: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     budget_max: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     delivery_date: date | None = None
@@ -83,6 +77,14 @@ class GiftRequestFields(BaseModel):
     gift_purpose: GiftPurpose | None = None
     message: str | None = Field(default=None, max_length=300)
     special_instructions: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_old_budget_mode(cls, data):
+        # TOFAA CRM (a separate app) may still send this; remove once it no longer does.
+        if isinstance(data, dict) and data.get("budgetMode") == "SPECIFIC":
+            data = {key: value for key, value in data.items() if key != "budgetMode"}
+        return data
 
     @field_validator("title", "purpose", "relationship", "delivery_address", mode="before")
     @classmethod
@@ -111,15 +113,13 @@ class GiftRequestCreate(GiftRequestFields):
 
 class GiftRequestUpdate(GiftRequestFields):
     recipient_id: UUID | None = None
-    budget_mode: BudgetMode | None = None
 
     @model_validator(mode="after")
     def validate_patch(self) -> "GiftRequestUpdate":
         if not self.model_fields_set:
             raise ValueError("At least one gift request field must be provided")
-        for field in ("recipient_id", "budget_mode"):
-            if field in self.model_fields_set and getattr(self, field) is None:
-                raise ValueError(f"{field} cannot be null")
+        if "recipient_id" in self.model_fields_set and self.recipient_id is None:
+            raise ValueError("recipient_id cannot be null")
         if (
             "event_id" in self.model_fields_set and "occasion_id" in self.model_fields_set
             and self.event_id is not None and self.occasion_id is not None
@@ -274,7 +274,6 @@ class GiftRequestRead(BaseModel):
     gift_preferences: str | None = None
     requested_budget: Decimal | None = None
     requested_credits: int | None = None
-    budget_mode: BudgetMode = BudgetMode.SPECIFIC
     budget_min: Decimal | None = None
     budget_max: Decimal | None = None
     delivery_date: date | None = None

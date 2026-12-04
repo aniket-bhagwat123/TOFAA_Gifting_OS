@@ -7,13 +7,12 @@ from src.modules.gift_requests.service import GiftRequestService
 
 complete = {
     "recipient_id": "r", "occasion_id": "o", "delivery_date": (date.today() + timedelta(days=5)).isoformat(),
-    "budget_mode": "SPECIFIC", "budget_max": "500000", "relationship": "Client",
+    "budget_max": "500000", "relationship": "Client",
 }
 
 
 def test_complete_request_can_be_submitted():
     GiftRequestService._require_complete(complete)
-    GiftRequestService._require_complete({**complete, "budget_mode": "TOFAA_RECOMMEND", "budget_max": None})
 
 
 @pytest.mark.parametrize("field", ["occasion_id", "delivery_date", "budget_max", "relationship"])
@@ -32,17 +31,11 @@ def test_submit_rejects_a_past_delivery_date():
 
 
 def test_normalise_fills_title_purpose_and_budget():
-    values = {"recipient_id": "r", "budget_min": "300000", "budget_max": "500000", "title": None, "purpose": None, "interests": None, "budget_mode": "SPECIFIC"}
+    values = {"recipient_id": "r", "budget_min": "300000", "budget_max": "500000", "title": None, "purpose": None, "interests": None}
     GiftRequestService._normalise_values(values, recipient_name="Sachin")
     assert values["title"] == "Gift for Sachin"
     assert values["requested_budget"] == "500000"
     assert "interests" not in values and values["purpose"]
-
-
-def test_recommend_mode_clears_budget():
-    values = {"budget_mode": "TOFAA_RECOMMEND", "budget_min": "1", "budget_max": "2", "requested_budget": "2"}
-    GiftRequestService._normalise_values(values, recipient_name="Sachin")
-    assert values["budget_min"] is None and values["requested_budget"] is None
 
 
 def test_past_delivery_date_is_rejected_on_save():
