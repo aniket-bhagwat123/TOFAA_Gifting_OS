@@ -34,6 +34,8 @@ import { useSearchParams } from "next/navigation";
 import { getApiErrorMessage } from "@/services/api-client";
 import { toast } from "sonner";
 import { DidYouMean } from "@/components/ui/did-you-mean";
+import { CardField, CardList, RecordCard } from "@/components/ui/record-card";
+import { MobileFilters } from "@/components/ui/mobile-filters";
 
 
 type ModuleDialog =
@@ -317,14 +319,28 @@ export function ModuleList({ moduleKey }: { moduleKey: string }) {
     <ClientCreateSheet open={clientCreateOpen} onClose={() => setClientCreateOpen(false)} onCreated={load} />
     <ClientCreateSheet open={!!clientEditTarget} editClient={clientEditTarget} onClose={() => setClientEditTarget(undefined)} onCreated={load} />
     <Card className="overflow-hidden">
-      <div className="flex flex-col gap-3 border-b border-line/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-sm"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label={`Search ${config.title.toLowerCase()}`} placeholder={`Search ${config.title.toLowerCase()}`} className={cn(control, "w-full pl-9")} /></div>
+      <div className="flex flex-col gap-3 border-b border-line/70 px-4 py-3 max-lg:[&>a>button]:w-full max-lg:[&>button]:w-full lg:flex-row lg:items-center lg:justify-between">
+        <MobileFilters search={{ value: search, onChange: setSearch, placeholder: `Search ${config.title.toLowerCase()}` }} />
+        <div className="relative w-full max-lg:hidden sm:max-w-sm"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label={`Search ${config.title.toLowerCase()}`} placeholder={`Search ${config.title.toLowerCase()}`} className={cn(control, "w-full pl-9")} /></div>
         {moduleKey === "recipients" ? <Link href="/recipients?new=1"><Button variant="primary" size="lg"><Plus size={16} /> Add person</Button></Link> : moduleKey === "clients" && canCreate ? <Button variant="primary" size="lg" onClick={() => setClientCreateOpen(true)}><Plus size={16} /> Add client</Button> : canCreate ? <Button variant="primary" size="lg" onClick={() => { setFieldErrors({}); setSelectedRecipientIds([]); setSelectedGiftRecipientId(""); setSelectedGiftEventId(""); setSelectedGiftOccasionId(""); setEditor(null); }}><Plus size={16} /> Add {noun}</Button> : null}
       </div>
       {typeof endpoint === "string" && entry?.error && <div role="alert" className="m-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><span>We couldn't load this just now. {entry.error}</span><Button size="sm" variant="secondary" onClick={load}>Try again</Button></div>}
       {typeof endpoint !== "string" && <div role="alert" className="m-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{endpoint}</div>}
       {columns.length ? <>
-        <HoverScrollX><table className={table.root}>
+        {loadingFirst ? <CardList label="Loading">{Array.from({ length: 3 }).map((_, i) => <li key={i} className="h-24 animate-pulse rounded-2xl bg-slate-100" />)}</CardList> : filteredRows.length > 0 && <CardList label={config.title}>
+          {filteredRows.map((row, i) => {
+            const [first, ...rest] = columns;
+            const status = rest.find((col) => col.toLowerCase().includes("status"));
+            const picture = pictureOf(row);
+            return <RecordCard key={String(row.id || i)} badge={status ? renderCell(status, row[status]) : undefined}
+              avatar={picture ? <Avatar name={String(row[first] ?? "")} src={picture.url} shape={moduleKey === "clients" ? "square" : "circle"} className="h-11 w-11 text-sm" /> : undefined}
+              title={<span className={first.toLowerCase().endsWith("name") ? "capitalize" : undefined}>{renderCell(first, row[first])}</span>}
+              actions={hasActions ? rowButtons(row) : undefined}>
+              {rest.filter((col) => col !== status).map((col) => <CardField key={col} label={labelOf(col)}>{renderCell(col, row[col])}</CardField>)}
+            </RecordCard>;
+          })}
+        </CardList>}
+        <HoverScrollX wrapperClassName="max-lg:hidden"><table className={table.root}>
           <thead className={table.head}><tr className={table.headRow}>{columns.map((col) => <th key={col} className={table.th}>{labelOf(col)}</th>)}{hasActions && <th className={cn(table.th, "text-right")}>Actions</th>}</tr></thead>
           <tbody>
             {loadingFirst ? Array.from({ length: 5 }).map((_, i) => <tr key={i} className={table.rowCompact}>{columns.map((col) => <td key={col} className={table.td}><div className="h-4 w-24 animate-pulse rounded bg-slate-100" /></td>)}</tr>)

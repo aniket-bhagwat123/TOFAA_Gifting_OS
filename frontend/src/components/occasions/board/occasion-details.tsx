@@ -40,7 +40,7 @@ export function OccasionDetails({ item, tenantId, canPlan, onClose, onAct, onEdi
   const deleteName = item ? (item.sourceType === "COMPANY" ? item.name : `${item.name}'s ${item.label}`) : "";
 
   return <>
-  <SidePanel open={!!item} labelledBy="occ-details-title" onClose={onClose} locked={busy}>
+  <SidePanel open={!!item} labelledBy="occ-details-title" onClose={onClose} locked={busy} className="max-sm:h-[100dvh] max-sm:max-h-[100dvh] max-sm:max-w-none max-sm:rounded-none">
     {item && action && <div className="space-y-5">
       <div className="flex items-start gap-4">
         <Subject item={item} size="h-16 w-16 text-xl" />

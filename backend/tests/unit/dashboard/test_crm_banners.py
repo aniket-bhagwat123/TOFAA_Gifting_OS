@@ -50,6 +50,21 @@ def test_drops_unsafe_or_broken_items(crm):
     assert [b.id for b in CrmBannerSource().live()] == ["4"]
 
 
+def test_small_screen_pictures_are_optional_and_never_hide_the_banner(crm):
+    answer, _ = crm
+    answer(body={"data": [
+        {"id": "1", "imageUrl": "https://x/wide", "mobileImageUrl": "https://x/phone", "tabletImageUrl": "https://x/tablet"},
+        {"id": "2", "imageUrl": "https://x/wide"},
+        {"id": "3", "imageUrl": "https://x/wide", "mobileImageUrl": "javascript:alert(1)", "tabletImageUrl": ""},
+        {"id": "4", "imageUrl": "https://x/wide", "mobileImageUrl": 7, "tabletImageUrl": None},
+    ]})
+    banners = CrmBannerSource().live()
+    assert [(b.id, b.mobile_image_url, b.tablet_image_url) for b in banners] == [
+        ("1", "https://x/phone", "https://x/tablet"), ("2", None, None), ("3", None, None), ("4", None, None),
+    ]
+    assert banners[0].model_dump(by_alias=True)["mobileImageUrl"] == "https://x/phone"
+
+
 @pytest.mark.parametrize("kwargs", [
     {"status": 401, "body": {"data": None, "message": "A valid API key is required."}},
     {"status": 500, "body": {}},

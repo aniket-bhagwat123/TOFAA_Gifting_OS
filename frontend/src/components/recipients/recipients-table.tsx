@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Cake, CalendarDays, ChevronsUpDown, ChevronUp, ChevronDown, Gem, Gift, MoreVertical, Pencil, Archive, ArchiveRestore, Trash2, Upload, X } from "lucide-react";
+import { Cake, CalendarDays, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, Gem, Gift, MoreVertical, Pencil, Phone, Archive, ArchiveRestore, Trash2, Upload, X } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { HoverScrollX } from "@/components/ui/hover-scroll-x";
@@ -89,13 +89,42 @@ function StatusCell({ status }: { status?: string }) {
   return <span className="inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium text-ink"><span aria-hidden className={cn("h-2 w-2 rounded-full", archived ? "bg-slate-400" : "bg-emerald-500")} />{archived ? "Archived" : "Active"}</span>;
 }
 
+function PersonRow({ row, selected, onToggle, onOpen }: { row: DirectoryRow; selected: boolean; onToggle: (id: string) => void; onOpen: (row: DirectoryRow) => void }) {
+  const id = String(row.id);
+  const all = occasionsOf(row);
+  const occasion = row.nextOccasion ? { name: row.nextOccasion.label, date: row.nextOccasion.date } : all[0];
+  const tenant = row.tenantName ? String(row.tenantName) : ""; // set while all clients are shown
+  const line = "flex items-center gap-2 text-sm text-muted";
+  return <li className={cn("relative flex items-center gap-3 py-4", selected && "-mx-3 bg-brand-soft/40 px-3")}>
+    <button type="button" onClick={() => onOpen(row)} aria-label={`Open ${row.name ?? "recipient"}`} className="absolute inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand" />
+    <label className="relative z-10 -m-2 flex shrink-0 cursor-pointer p-2"><input type="checkbox" aria-label={`Select ${row.name}`} checked={selected} onChange={() => onToggle(id)} className="h-5 w-5 rounded accent-brand" /></label>
+    <Avatar name={String(row.name ?? "")} src={row.avatarUrl ?? undefined} className="h-12 w-12 text-base min-[390px]:h-14 min-[390px]:w-14" />
+    <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 break-words text-base font-semibold capitalize leading-snug text-ink">{String(row.name ?? "Unnamed")}{row.isPrimary && <span className="ml-2 rounded-full bg-brand-soft px-2 py-0.5 align-middle text-[11px] font-medium text-brand">Primary</span>}</p>
+        <span className="shrink-0"><StatusCell status={row.status} /></span>
+      </div>
+      <p className={line}><Gift size={15} aria-hidden className="shrink-0 text-brand" /><span className="truncate">{occasion ? `${occasion.name} · ${shortMonthDay(occasion.date)}` : "No occasion saved"}</span></p>
+      <p className={cn(line, "tabular-nums")}><Phone size={15} aria-hidden className="shrink-0" /><span className="truncate">{prettyMobile(row.mobileNumber)}</span></p>
+      {tenant && <p className="truncate text-xs text-muted">{tenant}</p>}
+    </div>
+    <ChevronRight size={18} aria-hidden className="shrink-0 text-muted" />
+  </li>;
+}
+
 export function RecipientsTable({ rows, loading, selected, onToggle, onTogglePage, sort, onSort, archivedView, filtered, canAdd, onOpen, onGift, onArchive, onDelete, onAdd, onImport }: {
   rows: DirectoryRow[]; loading: boolean; selected: Set<string>; onToggle: (id: string) => void; onTogglePage: () => void;
   sort: SortState; onSort: (key: SortKey) => void; archivedView: boolean; filtered: boolean; canAdd: boolean;
   onOpen: (row: DirectoryRow) => void; onGift: (row: DirectoryRow) => void; onArchive: (row: DirectoryRow) => void; onDelete: (row: DirectoryRow) => void; onAdd: () => void; onImport?: () => void;
 }) {
   const allOnPage = rows.length > 0 && rows.every((row) => selected.has(String(row.id)));
-  return <HoverScrollX>
+  return <>
+    {/* Phones and tablets: one line-divided list. Edit is a tap; gift, archive and delete are on the selection bar. */}
+    {loading ? <ul aria-label="Loading recipients" className="space-y-3 p-3 lg:hidden">{Array.from({ length: 3 }).map((_, i) => <li key={i} className="h-20 animate-pulse rounded-xl bg-slate-100" />)}</ul>
+      : rows.length > 0 && <ul aria-label="Recipients" className="divide-y divide-line px-3 lg:hidden">
+        {rows.map((row) => <PersonRow key={String(row.id)} row={row} selected={selected.has(String(row.id))} onToggle={onToggle} onOpen={onOpen} />)}
+      </ul>}
+    <HoverScrollX wrapperClassName="max-lg:hidden">
     <table className={cn(table.root, "min-w-[62rem]")}>
       <thead className={table.head}><tr className={table.headRow}>
         <th className="w-12 px-4"><input type="checkbox" aria-label="Select all on this page" checked={allOnPage} onChange={onTogglePage} disabled={!rows.length} className="h-4 w-4 rounded accent-brand" /></th>
@@ -133,6 +162,7 @@ export function RecipientsTable({ rows, loading, selected, onToggle, onTogglePag
           })}
       </tbody>
     </table>
+    </HoverScrollX>
     {!loading && !rows.length && <EmptyState title={filtered ? "No recipients match" : archivedView ? "No archived recipients" : "No recipients yet"} description={filtered ? "Try a different search or clear the filters." : archivedView ? "People you archive will be listed here." : "Add the people you gift and we'll remind you before every important date."} action={!filtered && !archivedView && canAdd ? <div className="flex flex-wrap items-center justify-center gap-2"><button type="button" onClick={onAdd} className="press inline-flex min-h-10 items-center rounded-md bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark">Add recipient</button>{onImport && <button type="button" onClick={onImport} className="press inline-flex min-h-10 items-center gap-1.5 rounded-md border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-slate-50"><Upload size={15} />Import</button>}</div> : undefined} />}
-  </HoverScrollX>;
+  </>;
 }

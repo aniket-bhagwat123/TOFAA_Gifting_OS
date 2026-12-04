@@ -30,6 +30,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { RecipientsTable, type SortKey, type SortState } from "./recipients-table";
 import { type DirectoryRow, RELATIONSHIPS, type Summary, UPCOMING_OPTIONS, updatedLabel } from "./recipient-utils";
 import { DidYouMean, listNames } from "@/components/ui/did-you-mean";
+import { BottomAction, BottomActionSpace, MobileFilters, roundTool } from "@/components/ui/mobile-filters";
 
 const PAGE_SIZES = [10, 20, 30, 40, 50, 100];
 const PAGE_SIZE_KEY = "tofaa-recipients-page-size";
@@ -248,14 +249,14 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
   const pill = "press inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-white px-2.5 text-xs font-medium text-ink hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
   return <>
     {/* Tabs and quick filters row */}
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <PeopleTabs active="recipients" counts={{ recipients: summary?.active, groups: groups.length }} className="w-fit shrink-0" />
-      <div className="chip-row flex flex-wrap items-center justify-end gap-2 max-sm:w-full">
-      <FilterMenu triggerClassName="sm:min-w-0 sm:shrink-0" icon={<Heart size={16} />} label="Relationship" value={filters.relationship} options={[{ value: "", label: "Relationship" }, ...RELATIONSHIPS.filter((r) => !summary || summary.relationships.includes(r.value) || r.value === filters.relationship).map((r) => ({ value: r.value, label: r.label }))]} onChange={(value) => setFilter({ relationship: value })} />
-      <FilterMenu triggerClassName="sm:min-w-0 sm:shrink-0" icon={<MapPin size={16} />} label="City" searchable value={filters.city} options={[{ value: "", label: "City" }, ...(summary?.cities ?? []).map((c) => ({ value: c, label: c }))]} onChange={(value) => setFilter({ city: value })} />
-      <Button variant="secondary" className="shrink-0" onClick={() => setImportOpen(true)} disabled={!ready}><Upload size={16} /> Import</Button>
-      <FormatMenu disabled={!ready || busy} onPick={(format) => void exportAs(format, true)} className="press inline-flex min-h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-line bg-white px-3.5 text-sm font-medium text-ink hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"><Download size={16} /> Export</FormatMenu>
-      <Button className="shrink-0 whitespace-nowrap max-sm:order-first" disabled={!ready} onClick={() => setCreateOpen(true)}><Plus size={16} /> Add Recipient</Button>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 max-lg:flex-nowrap max-lg:gap-x-2">
+      <div className="min-w-0"><PeopleTabs active="recipients" counts={{ recipients: summary?.active, groups: groups.length }} className="w-fit shrink-0 max-lg:!rounded-full max-lg:[&_a]:!rounded-full max-lg:[&_a]:px-4 max-lg:[&_svg]:hidden" /></div>
+      <div className="flex flex-wrap items-center justify-end gap-2 max-lg:shrink-0 max-lg:flex-nowrap max-lg:gap-1.5">
+      <FilterMenu triggerClassName="max-lg:hidden sm:min-w-0 sm:shrink-0" icon={<Heart size={16} />} label="Relationship" value={filters.relationship} options={[{ value: "", label: "Relationship" }, ...RELATIONSHIPS.filter((r) => !summary || summary.relationships.includes(r.value) || r.value === filters.relationship).map((r) => ({ value: r.value, label: r.label }))]} onChange={(value) => setFilter({ relationship: value })} />
+      <FilterMenu triggerClassName="max-lg:hidden sm:min-w-0 sm:shrink-0" icon={<MapPin size={16} />} label="City" searchable value={filters.city} options={[{ value: "", label: "City" }, ...(summary?.cities ?? []).map((c) => ({ value: c, label: c }))]} onChange={(value) => setFilter({ city: value })} />
+      <Button variant="secondary" className="shrink-0 max-lg:hidden" onClick={() => setImportOpen(true)} disabled={!ready}><Upload size={16} /> Import</Button>
+      <FormatMenu disabled={!ready || busy} onPick={(format) => void exportAs(format, true)} className="press inline-flex min-h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-line bg-white px-3.5 text-sm font-medium text-ink hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 max-lg:hidden"><Download size={16} /> Export</FormatMenu>
+      <BottomAction className="border-t-0 bg-canvas"><Button className="shrink-0 whitespace-nowrap max-lg:min-h-12 max-lg:w-full max-lg:!rounded-full" disabled={!ready} onClick={() => setCreateOpen(true)}><Plus size={16} /> Add Recipient</Button></BottomAction>
       </div>
     </div>
 
@@ -265,7 +266,18 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
     <div>
       <section aria-label="Recipients list" className="min-w-0 space-y-3">
         {/* More filters */}
-        <div className={cn(card, "flex flex-wrap items-center gap-2 px-3 py-2")}>
+        <MobileFilters search={{ value: search, onChange: setSearch, placeholder: "Search people…" }} onClear={clearAll} tools={<>
+          <button type="button" aria-label="Import" title="Import" className={roundTool} disabled={!ready} onClick={() => setImportOpen(true)}><Upload size={18} /></button>
+          <FormatMenu disabled={!ready || busy} onPick={(format) => void exportAs(format, true)} className={roundTool}><Download size={18} /><span className="sr-only">Export</span></FormatMenu>
+        </>} filters={[
+          { key: "relationship", label: "Relationship", value: filters.relationship, onChange: (value) => setFilter({ relationship: value }), options: [{ value: "", label: "Any relationship" }, ...RELATIONSHIPS.filter((r) => !summary || summary.relationships.includes(r.value) || r.value === filters.relationship).map((r) => ({ value: r.value, label: r.label }))] },
+          { key: "city", label: "City", value: filters.city, onChange: (value) => setFilter({ city: value }), options: [{ value: "", label: "Any city" }, ...(summary?.cities ?? []).map((c) => ({ value: c, label: c }))] },
+          { key: "group", label: "Group", value: filters.groupId, onChange: (value) => setFilter({ groupId: value }), options: [{ value: "", label: "Any group" }, ...groups.map((g) => ({ value: g.id, label: g.name }))] },
+          { key: "upcoming", label: "Upcoming occasion", value: filters.upcoming, onChange: (value) => setFilter({ upcoming: value }), options: [{ value: "", label: "Any time" }, ...UPCOMING_OPTIONS.slice(1)] },
+          { key: "status", label: "Status", value: filters.status, onChange: (value) => { setFilter({ status: value as Filters["status"] }); setSelected(new Set()); }, options: [{ value: "", label: "All" }, { value: "ACTIVE", label: "Status: Active" }, { value: "ARCHIVED", label: "Status: Archived" }] },
+          { key: "sort", label: "Sort by", chip: false, value: `${sort.key}:${sort.descending}`, onChange: (value) => { const [key, descending] = value.split(":"); setSort({ key: key as SortKey, descending: descending === "true" }); setPage(1); }, options: [{ value: "updated:true", label: "Recently updated" }, { value: "name:false", label: "Name A–Z" }, { value: "name:true", label: "Name Z–A" }, { value: "city:false", label: "City A–Z" }, { value: "nextOccasion:false", label: "Next occasion" }] },
+        ]} />
+        <div className={cn(card, "flex flex-wrap items-center gap-2 px-3 py-2 max-lg:hidden")}>
           <div className="chip-row w-full sm:contents">
           <FilterMenu icon={<Users size={16} />} label="Group" searchable width="w-64" value={filters.groupId} options={[{ value: "", label: "Group" }, ...groups.map((g) => ({ value: g.id, label: g.name, hint: `${g.recipientIds.length} people` }))]} onChange={(value) => setFilter({ groupId: value })} />
           <FilterMenu icon={<CalendarClock size={16} />} label="Upcoming occasion" value={filters.upcoming} options={[{ value: "", label: "Upcoming occasion" }, ...UPCOMING_OPTIONS.slice(1)]} onChange={(value) => setFilter({ upcoming: value })} />
@@ -329,6 +341,7 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
 
     </div>
 
+    <BottomActionSpace />
     {createAsk.dialog}{importAsk.dialog}{groupAsk.dialog}
     <RecipientCreatePanel open={createOpen && createAsk.ready} endpoints={endpointsFor(createAsk.tenantId)} userId={user?.id} onClose={() => { setCreateOpen(false); if (startNew) router.replace("/recipients"); }} onSaved={refresh}
       />

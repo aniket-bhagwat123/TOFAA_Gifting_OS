@@ -1,7 +1,7 @@
 import { getModuleRecords } from "@/features/modules/module.service";
 
 /** A dashboard banner. Banners are managed in TOFAA CRM; our backend fetches them with its server-side key. */
-export type Banner = { id: string; title?: string | null; imageUrl: string };
+export type Banner = { id: string; title?: string | null; imageUrl: string; mobileImageUrl?: string | null; tabletImageUrl?: string | null };
 export type CalendarFilter = "ALL" | "EXTERNAL" | "INTERNAL" | "COMPANY";
 export type CalendarItem = { key: string; date: string; title: string; label: string; kind: string; category: "EXTERNAL" | "INTERNAL" | "COMPANY" | "OTHER"; recipientId?: string | null };
 export type CalendarData = { month: string; items: CalendarItem[]; counts: Record<CalendarFilter, number> };

@@ -12,6 +12,7 @@ import { getModuleRecords, mutateModule } from "@/features/modules/module.servic
 import { getApiErrorMessage } from "@/services/api-client";
 import { control, table } from "@/components/ui/table-styles";
 import { SearchInput } from "@/components/ui/search-input";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DeleteDialog } from "@/components/ui/delete-dialog";
 import { PeopleTabs } from "@/components/modules/people-tabs";
@@ -20,6 +21,8 @@ import { SendGiftDialog, type SendGiftTarget } from "./send-gift-dialog";
 import { GroupSheet, type RecipientGroup } from "./group-sheet";
 import { AddRecipientsSheet } from "./add-recipients-sheet";
 import { DidYouMean } from "@/components/ui/did-you-mean";
+import { type DirectoryRow, PersonCardLines, cardBudget, relationshipMeta } from "./recipient-utils";
+import { CardList, RecordCard } from "@/components/ui/record-card";
 
 type Row = Record<string, unknown>;
 /** The people of one open group, as fetched for exactly the IDs the group had at that moment. */
@@ -252,7 +255,16 @@ export function GroupsPanel({ embedded = false }: { embedded?: boolean } = {}) {
                   {!state || state.status === "loading" ? <div className="space-y-2 rounded-xl border border-line p-4" aria-busy="true">{Array.from({ length: Math.min(group.recipientIds.length, 4) }).map((_, i) => <div key={i} className="h-10 animate-pulse rounded-lg bg-slate-100" />)}</div>
                     : state.status === "error" ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-800"><span>We couldn&apos;t load these recipients. {state.error}</span><Button size="sm" variant="secondary" onClick={() => void loadMembers(group)}>Try again</Button></div>
                       : !shown.length ? <><p className="rounded-xl border border-line px-4 py-8 text-center text-muted">No recipients match your search.</p><DidYouMean term={memberSearch[group.id] ?? ""} onPick={(name) => setMemberSearch((current) => ({ ...current, [group.id]: name }))} names={(members[group.id]?.rows ?? []).map((r) => String(r.name ?? ""))} /></>
-                        : <div className="overflow-x-auto rounded-xl border border-line">
+                        : <>
+                        <CardList label={`Recipients in ${group.name}`} className="!p-0">
+                          {shown.map(({ id, row }) => <RecordCard key={id} title={<span className="capitalize">{row ? String(row.name ?? "Unnamed") : "Removed recipient"}</span>}
+                            avatar={<Avatar name={String(row?.name ?? "")} src={(row as DirectoryRow | undefined)?.avatarUrl ?? undefined} className="h-11 w-11 text-sm" />}
+                            subtitle={relationshipMeta((row as DirectoryRow | undefined)?.relationship)?.label} value={row ? cardBudget(row) : undefined}
+                            actions={<>{canSend && row && <Button size="sm" variant="secondary" className="min-h-10" onClick={() => sendToPerson(group, id, String(row.name ?? "Recipient"))}><Gift size={14} /> Send gift</Button>}<Button size="sm" variant="secondary" className="min-h-10 text-rose-700" disabled={removing === id || !canRemove} onClick={() => setMemberToRemove({ group, id, name: String(row?.name ?? "") })}>Remove</Button></>}>
+                            {row && <PersonCardLines row={row} />}
+                          </RecordCard>)}
+                        </CardList>
+                        <div className="overflow-x-auto rounded-xl border border-line max-lg:hidden">
                           <table className={`${table.root} min-w-[38rem]`}>
                             <thead className={table.head}><tr className={table.headRow}>
                               <th className={table.th}>Recipient</th><th className={table.th}>Mobile</th><th className={table.th}>City</th><th className={table.th}>Birthday</th><th className={`${table.th} text-right`}>Actions</th>
@@ -267,7 +279,7 @@ export function GroupsPanel({ embedded = false }: { embedded?: boolean } = {}) {
                               </tr>)}
                             </tbody>
                           </table>
-                        </div>}
+                        </div></>}
                 </div>}
               </li>;
             })}

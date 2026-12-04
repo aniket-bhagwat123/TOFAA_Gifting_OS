@@ -1,10 +1,12 @@
-import { Cake, Gem } from "lucide-react";
+import { Cake, Gem, Gift } from "lucide-react";
+import { inr } from "@/components/gift-requests/shared";
 
 export type NextOccasion = { kind: "BIRTHDAY" | "ANNIVERSARY"; label: string; date: string; daysAway: number };
 export type DirectoryRow = Record<string, unknown> & {
   id?: string; name?: string; mobileNumber?: string; designation?: string | null; relationship?: string | null; status?: string;
   avatarUrl?: string | null; city?: string | null; email?: string | null; completeness?: { percent: number; needsAttention: boolean } | null; isPrimary?: boolean; groups?: Array<{ id: string; name: string }>; address?: { addressLine1?: string; city?: string; postalCode?: string }; nextOccasion?: NextOccasion | null;
   dateOfBirth?: string | null; anniversaryDate?: string | null; events?: Array<{ name: string; date: string }>;
+  budget?: number | string | null; birthdayBudget?: number | string | null; anniversaryBudget?: number | string | null;
 };
 
 /** A person's dated occasions: birthday, anniversary and their events (own or joined). One listed without a date is left
@@ -18,6 +20,28 @@ export function occasionsOf(row: DirectoryRow): Array<{ name: string; date: stri
   // The same occasion on the same day of the year (a birthday also saved as an event, say) is listed once.
   return Array.from(new Map(all.map((o) => [`${o.name.trim().toLowerCase()}|${o.date.slice(5, 10)}`, o])).values());
 }
+/** The figure on a person's card: the budget for their next birthday or anniversary, else their usual one. */
+export function cardBudget(row: DirectoryRow) {
+  const kind = row.nextOccasion?.kind;
+  const own = kind === "BIRTHDAY" ? row.birthdayBudget : kind === "ANNIVERSARY" ? row.anniversaryBudget : null;
+  const amount = own ?? row.budget;
+  return Number(amount) > 0 ? inr(amount) : undefined;
+}
+
+/** The lower half of a person's card, laid out like a gift request's: occasion and date, then how to reach them. */
+export function PersonCardLines({ row, note }: { row: DirectoryRow; note?: string }) {
+  const all = occasionsOf(row);
+  const next = row.nextOccasion;
+  const name = next?.label ?? all[0]?.name;
+  return <>
+    <p className="flex items-center justify-between gap-3">
+      <span className="flex min-w-0 items-center gap-1.5 text-ink"><Gift size={15} aria-hidden className="shrink-0 text-brand" /><span className="truncate">{name ?? "No occasion saved"}</span>{all.length > 1 && <span className="shrink-0 text-xs text-muted">+{all.length - 1} more</span>}</span>
+      {name && <span className="shrink-0 text-xs tabular-nums text-muted">{next ? longDate(next.date) : shortMonthDay(all[0].date)}</span>}
+    </p>
+    <p className="break-words text-xs text-muted">{[prettyMobile(row.mobileNumber), row.city || row.address?.city, note].filter((part) => part && part !== "—").join(" · ") || "—"}</p>
+  </>;
+}
+
 export type Summary = { total: number; active: number; archived: number; cities: string[]; relationships: string[] };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

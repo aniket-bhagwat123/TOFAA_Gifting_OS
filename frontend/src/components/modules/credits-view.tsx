@@ -15,6 +15,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { Sheet } from "@/components/ui/sheet";
 import { titleCase } from "@/lib/utils";
 import { DatePickerField } from "@/components/ui/date-picker-field";
+import { CardList, CardsMessage, RecordCard } from "@/components/ui/record-card";
+import { MobileFilters } from "@/components/ui/mobile-filters";
 
 /** "YYYY-MM-DD" to a local Date, or nothing when empty. */
 const asDate = (value: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : undefined; };
@@ -194,7 +196,11 @@ export function CreditsView() {
         <TabBar label="Credits" className="bg-slate-50 ring-0">
           {([["ledger", "Ledger"], ["requests", "Credit requests"]] as const).map(([key, text]) => <Tab key={key} active={tab === key} onClick={() => setTab(key)}>{text}</Tab>)}
         </TabBar>
-        {tab === "ledger" && <div className="flex flex-wrap items-center gap-2">
+        {tab === "ledger" && <MobileFilters className="w-full" onClear={() => { setFrom(""); setTo(""); setPage(1); }} filters={[
+          { key: "from", label: "From date", value: from, onChange: (value) => { setFrom(value); setPage(1); } },
+          { key: "to", label: "To date", value: to, onChange: (value) => { setTo(value); setPage(1); } },
+        ]} />}
+        {tab === "ledger" && <div className="flex flex-wrap items-center gap-2 max-lg:hidden">
           <DatePickerField id="ledger-from" label="From date" placeholder="From date" compact value={from} maxDate={asDate(to)} onChange={(value) => { setFrom(value); setPage(1); }} />
           <DatePickerField id="ledger-to" label="To date" placeholder="To date" compact value={to} minDate={asDate(from)} onChange={(value) => { setTo(value); setPage(1); }} />
           {(from || to) && <button type="button" onClick={() => { setFrom(""); setTo(""); setPage(1); }} className="inline-flex min-h-10 items-center gap-1 px-2 text-sm font-medium text-brand"><X size={14} /> Clear</button>}
@@ -202,7 +208,17 @@ export function CreditsView() {
       </div>
 
       {tab === "ledger" ? <>
-        <HoverScrollX><table className={table.root}>
+        {!ledger ? <CardsMessage><Spinner /></CardsMessage> : !ledger.items.length ? <CardsMessage><p className="text-muted">{from || to ? "No entries in these dates." : "No credit activity yet."}</p></CardsMessage> : <CardList label="Ledger">
+          {ledger.items.map((entry) => {
+            const chip = typeChip(entry);
+            return <RecordCard key={entry.id} eyebrow={day(entry.createdAt)} badge={<span className={`rounded-full px-2.5 py-1 text-xs font-medium ${chip.cls}`}>{chip.text}</span>}
+              title={entry.description} subtitle={label(sourceLabel, entry.sourceType)}
+              value={<span className={entry.creditsDelta < 0 ? "text-rose-700" : "text-emerald-700"}>{entry.creditsDelta < 0 ? "−" : "+"}{num(Math.abs(entry.creditsDelta))}</span>}>
+              <p className="flex justify-between gap-3"><span className="text-muted">Balance</span><span className="tabular-nums text-ink">{num(entry.balanceAfter)}</span></p>
+            </RecordCard>;
+          })}
+        </CardList>}
+        <HoverScrollX wrapperClassName="max-lg:hidden"><table className={table.root}>
           <thead className={table.head}><tr className={table.headRow}><th className={table.th}>Date</th><th className={table.th}>Description</th><th className={table.th}>Type</th><th className={table.th}>Source</th><th className={`${table.th} text-right`}>Change</th><th className={`${table.th} text-right`}>Balance</th></tr></thead>
           <tbody>
             {!ledger ? <tr><td colSpan={6} className="py-12 text-center"><Spinner /></td></tr> : !ledger.items.length ? <tr><td colSpan={6} className="px-5 py-12 text-center text-muted">{from || to ? "No entries in these dates." : "No credit activity yet."}</td></tr> : ledger.items.map((entry) => {
@@ -223,7 +239,21 @@ export function CreditsView() {
           <span className="text-sm text-muted">Page {page} of {totalPages}</span>
           <Button size="sm" variant="secondary" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Next <ChevronRight size={16} /></Button>
         </div>}
-      </> : <HoverScrollX><table className={table.root}>
+      </> : <>
+      {!requests.length ? <CardsMessage><p className="text-muted">No credit requests yet.</p></CardsMessage> : <CardList label="Credit requests">
+        {requests.map((request) => {
+          const status = requestStatus[request.status] ?? { text: titleCase(request.status.replace(/_/g, " ")), cls: "bg-slate-100 text-slate-700" };
+          const note = request.status === "rejected" && request.reviewNote ? `Reason: ${request.reviewNote}` : request.note;
+          const canApprove = !isClient && ["pending_review", "awaiting_payment", "payment_submitted"].includes(request.status);
+          return <RecordCard key={request.id} eyebrow={dayTime(request.createdAt)} badge={<span className={`rounded-full px-2.5 py-1 text-xs font-medium ${status.cls}`}>{status.text}</span>}
+            title={request.clientName || "—"} subtitle={`Requested by ${request.createdByName || "—"}`} value={`${num(request.requestedCredits)} credits`}
+            actions={canApprove ? <><Button size="sm" className="min-h-10" onClick={() => openReview(request, "approve")}>Approve</Button>{request.status === "pending_review" && <Button size="sm" variant="secondary" className="min-h-10 text-rose-700" onClick={() => openReview(request, "reject")}>Reject</Button>}</> : undefined}>
+            <p className="flex justify-between gap-3"><span className="text-muted">Value</span><span className="tabular-nums text-ink">{rupees(request.amountDueMinor)}</span></p>
+            {note && <p className="break-words text-xs text-muted">{note}</p>}
+          </RecordCard>;
+        })}
+      </CardList>}
+      <HoverScrollX wrapperClassName="max-lg:hidden"><table className={table.root}>
         <thead className={table.head}><tr className={table.headRow}><th className={table.th}>Requested</th><th className={table.th}>Client name</th><th className={table.th}>Requested by</th><th className={`${table.th} text-right`}>Credits</th><th className={`${table.th} text-right`}>Value</th><th className={table.th}>Status</th><th className={table.th}>Note</th>{!isClient && <th className={`${table.th} text-right`}>Actions</th>}</tr></thead>
         <tbody>
           {!requests.length ? <tr><td colSpan={isClient ? 7 : 8} className="px-5 py-12 text-center text-muted">No credit requests yet.</td></tr> : requests.map((request) => {
@@ -243,7 +273,8 @@ export function CreditsView() {
             </tr>;
           })}
         </tbody>
-      </table></HoverScrollX>}
+      </table></HoverScrollX>
+      </>}
     </Card>
     <Sheet open={!!review} locked={reviewing} labelledBy="credit-review-title" className="max-w-md" onClose={() => setReview(null)}>
       {review && <form noValidate onSubmit={submitReview} className="space-y-5">

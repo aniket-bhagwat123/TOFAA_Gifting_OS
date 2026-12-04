@@ -25,6 +25,8 @@ import { GiftRequestWizard } from "./gift-request-wizard";
 import { UpcomingPanel } from "./upcoming-panel";
 import { type GiftRequest, type GiftStatus, STATUS_META, STATUS_ORDER, StatusChip, budgetLabel, codeOf, day, roleShort, useTenantId } from "./shared";
 import { DidYouMean, listNames } from "@/components/ui/did-you-mean";
+import { CardList, CardsMessage, RecordCard } from "@/components/ui/record-card";
+import { BottomAction, BottomActionSpace, MobileFilters } from "@/components/ui/mobile-filters";
 
 const PAGE_SIZE = 5;
 type StatusKey = "ALL" | "UPCOMING" | GiftStatus;
@@ -143,16 +145,23 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0 flex-1 max-sm:basis-full">{tabBar}</div>
-      {showTopNew && <Button className="max-sm:w-full" onClick={() => setWizard({})}><Plus size={16} /> New request</Button>}
+      <div className="min-w-0 flex-1 max-lg:hidden">{tabBar}</div>
+      {showTopNew && <BottomAction><Button className="max-lg:min-h-12 max-lg:w-full" onClick={() => setWizard({})}><Plus size={16} /> New request</Button></BottomAction>}
     </div>
+    {status !== "UPCOMING" && (counts?.total ?? 0) > 0 && <MobileFilters className="!mt-0" search={{ value: search, onChange: setSearch, placeholder: "Search requests…" }} onClear={reset} filters={[
+      { key: "status", label: "Status", value: status === "ALL" ? "" : status, onChange: (value) => { setStatus((value || "ALL") as StatusKey); setPage(1); }, options: [{ value: "", label: "Any status" }, ...statusOptions.slice(1)] },
+      { key: "date", label: "Created", value: dateKey, none: "ANY", onChange: (value) => { setDateKey(value as DateKey); setPage(1); }, options: DATE_OPTIONS },
+      ...(dateKey === "CUSTOM" ? [{ key: "from", label: "From", value: customFrom, onChange: (value: string) => { setCustomFrom(value); setPage(1); } }, { key: "to", label: "To", value: customTo, onChange: (value: string) => { setCustomTo(value); setPage(1); } }] : []),
+      { key: "recipient", label: "Recipient", value: recipientId, onChange: (value) => { setRecipientId(value); setPage(1); }, options: [{ value: "", label: "Any recipient" }, ...recipients] },
+      ...(groups.length ? [{ key: "group", label: "Group", value: groupId, onChange: (value: string) => { setGroupId(value); setPage(1); }, options: [{ value: "", label: "Any group" }, ...groups] }] : []),
+    ]} />}
 
     <div className="grid items-start gap-6">
       <div className="min-w-0">
         {status === "UPCOMING" ? <UpcomingPanel /> : counts === null ? <Card className="flex min-h-[22rem] items-center justify-center"><Spinner /></Card> : counts.total === 0 ? <Card className="p-4">
           <EmptyState title="No gift requests yet" description="Ready to send something special? Start a gift request." action={canCreate ? <Button onClick={() => setWizard({})}><Plus size={17} /> New request</Button> : undefined} />
         </Card> : <Card className="overflow-hidden">
-          <div className="flex flex-wrap items-center gap-3 border-b border-line/70 px-4 py-3 sm:px-5">
+          <div className="flex flex-wrap items-center gap-3 border-b border-line/70 px-4 py-3 max-lg:hidden sm:px-5">
             <div className="relative min-w-full flex-1 sm:min-w-[17.5rem] sm:max-w-[26rem]">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by recipient, occasion or request ID…" aria-label="Search gift requests" className={cn(control, "w-full pl-9")} />
@@ -172,7 +181,25 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
           </div>
 
           {error && <div role="alert" className="mx-4 mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">We couldn't load your requests. {error}</div>}
-          <HoverScrollX>
+          {items === null ? <CardsMessage><Spinner /></CardsMessage> : !items.length ? <CardsMessage>
+            <EmptyState title={filtered ? "No requests match" : "No gift requests yet"} description={filtered ? "Try a different search or filter." : "Ready to send something special? Start a gift request."} action={filtered ? <Button variant="secondary" onClick={reset}>Reset filters</Button> : undefined} />
+            <DidYouMean term={query ? search : ""} onPick={setSearch} watch={`${tenantId}|${status}|${recipientId}|${groupId}|${range.dateFrom}|${range.dateTo}`} load={() => listNames(`/tenants/${tenantId}/gift-requests`, { status: status === "ALL" ? undefined : status, recipientId: recipientId || undefined, groupId: groupId || undefined, dateFrom: range.dateFrom, dateTo: range.dateTo }, (r: GiftRequest) => [r.recipientName, r.title])} />
+          </CardsMessage> : <CardList label="Gift requests">
+            {items.map((request) => {
+              const occasionDate = request.occasionDate ?? request.eventDate ?? request.deliveryDate;
+              return <RecordCard key={request.id} href={`/requests/${request.id}`} openLabel={`Open request ${codeOf(request)} for ${request.recipientName ?? "recipient"}`}
+                eyebrow={codeOf(request)} badge={<StatusChip status={request.status} />}
+                avatar={<Avatar name={request.recipientName} src={request.recipientAvatarUrl} className="h-11 w-11 text-sm" />}
+                title={request.recipientName ?? "—"} subtitle={[request.relationship, (request as GiftRequest & { tenantName?: string }).tenantName].filter(Boolean).join(" · ")}
+                value={<>{budgetLabel(request)}<span className="mt-0.5 block text-xs font-normal text-muted">{occasionDate ? day(occasionDate) : "—"}</span></>}>
+                <p className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 truncate text-xs text-muted">Requested by {request.createdByName ?? "—"}</span>
+                  <span className="flex min-w-0 max-w-[48%] shrink-0 items-center gap-1.5 text-ink"><Gift size={15} aria-hidden className="shrink-0 text-brand" /><span className="truncate">{request.occasionName ?? request.eventName ?? "—"}</span></span>
+                </p>
+              </RecordCard>;
+            })}
+          </CardList>}
+          <HoverScrollX wrapperClassName="max-lg:hidden">
             <table className={cn(table.root, "min-w-[52rem]")}>
               <thead className={table.head}><tr className={table.headRow}>
                 {["Request", "Recipient", "Occasion", "Requested by", "Budget", "Status"].map((heading, index) => <th key={heading} scope="col" className={cn(table.th, "md:px-4 md:first:pl-5 md:last:pr-5", index === 5 && "text-right")}>{heading}</th>)}
@@ -221,6 +248,7 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
     </div>
 
     {ask.dialog}
+    {showTopNew && <BottomActionSpace />}
     {wizard && ask.ready && (canCreate || wizard.editId) && <GiftRequestWizard requestId={wizard.editId} forTenant={ask.tenantId} onClose={closeWizard} onChanged={() => setRefresh((value) => value + 1)} />}
   </div>;
 }

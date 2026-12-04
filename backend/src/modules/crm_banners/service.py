@@ -27,22 +27,34 @@ MAX_BANNERS = 50
 FAILURE_CACHE_SECONDS = 15
 
 
+def _is_safe_link(value: str) -> bool:
+    # Only real web links reach an <img>: no javascript:, data: or relative paths. Plain http only outside production.
+    return value.startswith("https://") or (not settings.is_production and value.startswith("http://"))
+
+
 class CrmBanner(BaseModel):
-    """One banner as the dashboard needs it: a picture with optional alt text."""
+    """One banner as the dashboard needs it: a picture with optional alt text, and optional taller pictures for small screens."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="ignore")
 
     id: str
     title: str | None = None
-    image_url: str
+    image_url: str  # the wide picture (2156 x 198), used on laptops and desktops
+    mobile_image_url: str | None = None  # phones, 1080 x 540
+    tablet_image_url: str | None = None  # tablets, 1536 x 512
 
     @field_validator("image_url")
     @classmethod
     def _safe_link(cls, value: str) -> str:
-        # Only real web links reach an <img>: no javascript:, data: or relative paths. Plain http only outside production.
-        if value.startswith("https://") or (not settings.is_production and value.startswith("http://")):
+        if _is_safe_link(value):
             return value
         raise ValueError("unsafe image link")
+
+    @field_validator("mobile_image_url", "tablet_image_url", mode="before")
+    @classmethod
+    def _safe_extra_link(cls, value: Any) -> str | None:
+        # A missing or unusable small-screen picture never hides the banner: the wide one is shown instead.
+        return value if isinstance(value, str) and _is_safe_link(value) else None
 
 
 class CrmBannerSource:

@@ -11,8 +11,9 @@ const SWIPE_PX = 40;
 const START = { index: 0, from: -1, step: 1 };
 
 /**
- * The dashboard banner strip: up to three 2156 × 198 pictures managed in TOFAA CRM, for every client or for this one,
- * sliding every 2.5 seconds. The picture is always shown whole and scales with the screen.
+ * The dashboard banner strip: up to three pictures managed in TOFAA CRM, for every client or for this one, sliding every
+ * 2.5 seconds. Each has a wide 2156 × 198 picture and may have a phone (1080 × 540) and a tablet (1536 × 512) one.
+ * The picture is always shown whole and scales with the screen.
  * Loaded once each time the page opens. Nothing is cached on the way, so the list always matches the CRM at that moment:
  * a banner uploaded there shows on the next page change, one deleted there is gone on the next page change.
  */
@@ -35,11 +36,17 @@ export function InsightBanner({ tenantId }: { tenantId?: string | null }) {
     return () => { cancelled = true; };
   }, [tenantId]);
 
-  // A picture that no longer loads (deleted in the CRM a moment ago, or an expired link) is skipped, never shown broken.
+  // A picture that no longer loads (deleted in the CRM a moment ago, or an expired link) is skipped, never shown broken;
+  // a small-screen picture that fails falls back to the wide one. `broken` holds the addresses that failed.
   // Under "All clients" the same banner arrives once per client, so each id counts once.
+  const usable = (url?: string | null) => (url && !broken.has(new URL(url, window.location.href).href) ? url : undefined);
   const shown = banners
-    .filter((banner, at) => !broken.has(banner.id) && banners.findIndex((other) => other.id === banner.id) === at)
-    .slice(0, MAX_SLIDES);
+    .filter((banner, at) => usable(banner.imageUrl) && banners.findIndex((other) => other.id === banner.id) === at)
+    .slice(0, MAX_SLIDES)
+    .map((banner) => ({ ...banner, mobile: usable(banner.mobileImageUrl), tablet: usable(banner.tabletImageUrl) }));
+  // One height for all slides, taken from the tallest kind of picture on offer; a banner without it sits whole in the middle.
+  const hasMobile = shown.some((banner) => banner.mobile);
+  const hasTablet = shown.some((banner) => banner.tablet);
   const count = shown.length;
   const current = count ? slide.index % count : 0;
   const show = (index: number, step: number) => setSlide({ index: (index + count) % count, from: current, step });
@@ -60,7 +67,7 @@ export function InsightBanner({ tenantId }: { tenantId?: string | null }) {
     onFocus={(event) => setFocused(event.target.matches(":focus-visible"))}
     onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
     <div className="relative">
-      <div className="relative aspect-[2156/198] w-full touch-pan-y overflow-hidden rounded-md sm:rounded-xl"
+      <div className={cn("relative aspect-[2156/198] w-full touch-pan-y overflow-hidden rounded-md sm:rounded-xl", hasMobile ? "max-sm:aspect-[2/1]" : hasTablet && "max-sm:aspect-[3/1]", hasTablet && "sm:max-lg:aspect-[3/1]")}
         onTouchStart={(event) => { touchX.current = event.touches[0].clientX; setTouching(true); }}
         onTouchCancel={() => { touchX.current = null; setTouching(false); }}
         onTouchEnd={(event) => {
@@ -71,11 +78,16 @@ export function InsightBanner({ tenantId }: { tenantId?: string | null }) {
         {shown.map((banner, at) => {
           const on = at === current;
           const leaving = !on && at === slide.from;
-          return <img key={banner.id} src={banner.imageUrl} alt={banner.title ?? ""} width={2156} height={198} draggable={false} aria-hidden={!on}
-            onError={() => setBroken((previous) => new Set(previous).add(banner.id))}
-            className={cn("absolute inset-0 h-full w-full object-contain", !on && !leaving && "invisible",
+          // The animation and visibility sit on the wrapper; the browser picks one source and downloads only that.
+          return <picture key={banner.id}
+            className={cn("absolute inset-0 block", !on && !leaving && "invisible",
               on && slide.from >= 0 && (slide.step > 0 ? "banner-in-right" : "banner-in-left"),
-              leaving && (slide.step > 0 ? "banner-out-left" : "banner-out-right"))} />;
+              leaving && (slide.step > 0 ? "banner-out-left" : "banner-out-right"))}>
+            {banner.mobile && <source media="(max-width: 639px)" srcSet={banner.mobile} />}
+            {banner.tablet && <source media="(max-width: 1023px)" srcSet={banner.tablet} />}
+            <img src={banner.imageUrl} alt={banner.title ?? ""} width={2156} height={198} draggable={false} aria-hidden={!on} className="h-full w-full object-contain"
+              onError={(event) => { const failed = event.currentTarget.currentSrc || event.currentTarget.src; setBroken((previous) => new Set(previous).add(failed)); }} />
+          </picture>;
         })}
       </div>
       {count > 1 && <>

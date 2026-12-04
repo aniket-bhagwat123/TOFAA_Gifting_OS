@@ -27,6 +27,8 @@ import { StatusPill, Subject } from "./parts";
 import { useOverview } from "./use-overview";
 import { KIND_META, RANGES, SORTS, TABS, actionFor, countdownText, isoOf, type ActionKind, type OverviewItem, type Sort, type Tab } from "./types";
 import { DidYouMean, listNames } from "@/components/ui/did-you-mean";
+import { CardList, CardsMessage, RecordCard } from "@/components/ui/record-card";
+import { BottomAction, BottomActionSpace, MobileFilters, roundTool } from "@/components/ui/mobile-filters";
 
 const PAGE_SIZE = 10;
 const isoDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -44,10 +46,12 @@ export function OccasionsBoard() {
   const { user, tenantId, isClient } = useTenantId();
   const canPlan = !!user; // super admin gets the same access as the client being viewed
 
-  const [savedView, setView] = useState<"list" | "calendar">("calendar");
-  // Phones show the table only; the saved choice still applies on larger screens.
+  const [wideView, setWideView] = useState<"list" | "calendar">("calendar");
+  const [phoneView, setPhoneView] = useState<"list" | "calendar">("list");
+  // Phones start on the cards and larger screens on the calendar; each remembers its own choice.
   const isMobile = useIsMobile();
-  const view = isMobile ? "list" : savedView;
+  const view = isMobile ? phoneView : wideView;
+  const setView = isMobile ? setPhoneView : setWideView;
   const [range, setRange] = useState("90");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -71,8 +75,18 @@ export function OccasionsBoard() {
   const [sendOwner, setSendOwner] = useState<string>(); // a client's own occasion; a TOFAA festival has none
   const sendAsk = useClientFirst({ active: !!companySend, fixed: sendOwner, onCancel: () => setCompanySend(null) });
 
-  useEffect(() => { try { const saved = window.localStorage.getItem(VIEW_KEY); if (saved === "calendar" || saved === "list") setView(saved); } catch { /* the page works without it */ } }, []);
-  useEffect(() => { try { window.localStorage.setItem(VIEW_KEY, savedView); } catch { /* ignore */ } }, [savedView]);
+  useEffect(() => {
+    try {
+      for (const [key, set] of [[VIEW_KEY, setWideView], [`${VIEW_KEY}:phone`, setPhoneView]] as const) {
+        const saved = window.localStorage.getItem(key);
+        if (saved === "calendar" || saved === "list") set(saved);
+      }
+    } catch { /* the page works without it */ }
+  }, []);
+  const chooseView = (next: "list" | "calendar") => {
+    setView(next);
+    try { window.localStorage.setItem(isMobile ? `${VIEW_KEY}:phone` : VIEW_KEY, next); } catch { /* ignore */ }
+  };
   useEffect(() => { const timer = setTimeout(() => { setQ(text.trim()); setPage(1); }, 300); return () => clearTimeout(timer); }, [text]);
 
   // The calendar shows six whole weeks around the month; the list shows the chosen range.
@@ -113,18 +127,18 @@ export function OccasionsBoard() {
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <TabBar label="View" wrapperClassName="max-md:hidden">
-        {([["calendar", "Calendar", CalendarDays], ["list", "List", ListIcon]] as const).map(([key, label, Icon]) => <TabItem key={key} variant="solid" active={view === key} onClick={() => setView(key)} icon={<Icon size={16} />}>{label}</TabItem>)}
+      <TabBar label="View" wrapperClassName="max-lg:hidden">
+        {([["calendar", "Calendar", CalendarDays], ["list", "List", ListIcon]] as const).map(([key, label, Icon]) => <TabItem key={key} variant="solid" active={view === key} onClick={() => chooseView(key)} icon={<Icon size={16} />}>{label}</TabItem>)}
       </TabBar>
       <div className="flex flex-1 flex-wrap items-center justify-end gap-2.5 max-md:[&>div]:flex-1 max-md:[&>label]:flex-1 max-md:[&_select]:w-full">
-        <SearchInput value={text} onChange={setText} placeholder="Search recipient or occasion…" />
+        <SearchInput className="max-lg:hidden" value={text} onChange={setText} placeholder="Search recipient or occasion…" />
         {view === "calendar"
-          ? <label className="relative"><span className="sr-only">Month</span>{selectIcon}
+          ? <label className="relative max-lg:hidden"><span className="sr-only">Month</span>{selectIcon}
             <select value={`${month.getFullYear()}-${month.getMonth()}`} onChange={(event) => { const [y, m] = event.target.value.split("-").map(Number); setMonth(new Date(y, m, 1)); }} className={cn(controlClass, "appearance-none pl-9 pr-8 font-medium")}>
               {months.map((value) => <option key={`${value.getFullYear()}-${value.getMonth()}`} value={`${value.getFullYear()}-${value.getMonth()}`}>{value.toLocaleDateString("en-GB", { month: "short", year: "numeric" })}</option>)}
             </select>{chevron}</label>
           : range === "custom"
-            ? <div className="relative">
+            ? <div className="relative max-lg:hidden">
               <Popover open={customOpen} onOpenChange={(open) => { setCustomOpen(open); firstPick.current = false; }}>
                 <PopoverTrigger asChild>
                   <button type="button" aria-label="Custom date range" className={cn(controlClass, "flex items-center gap-2 pl-3 pr-[4.5rem] font-medium")}>
@@ -157,13 +171,24 @@ export function OccasionsBoard() {
               </Popover>
               <button type="button" aria-label="Clear custom range" title="Clear" onClick={() => { setRange("90"); setFrom(""); setTo(""); setCustomOpen(false); setPage(1); }} className="absolute inset-y-0 right-1.5 my-auto flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-ink"><X size={15} /></button>
             </div>
-            : <label className="relative"><span className="sr-only">Date range</span>{selectIcon}
+            : <label className="relative max-lg:hidden"><span className="sr-only">Date range</span>{selectIcon}
             <select value={range} onChange={(event) => { setRange(event.target.value); setPage(1); if (event.target.value === "custom") setCustomOpen(true); }} className={cn(controlClass, "appearance-none pl-9 pr-8 font-medium")}>
               {RANGES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>{chevron}</label>}
-        {canPlan && <Button size="lg" className="max-sm:min-h-[2.6rem] max-sm:px-3.5" onClick={() => setForm({ item: null })}><Plus size={16} /> <span>Add<span className="max-sm:sr-only"> Occasion</span></span></Button>}
+        {canPlan && <BottomAction><Button size="lg" className="max-lg:min-h-12 max-lg:w-full" onClick={() => setForm({ item: null })}><Plus size={16} /> Add Occasion</Button></BottomAction>}
       </div>
     </div>
+
+    <MobileFilters className="!mt-0" tools={<button type="button" className={roundTool} aria-label={view === "list" ? "Show calendar view" : "Show list view"} title={view === "list" ? "Calendar view" : "List view"} onClick={() => chooseView(view === "list" ? "calendar" : "list")}>
+      {view === "list" ? <CalendarDays size={18} /> : <ListIcon size={18} />}
+    </button>} search={{ value: text, onChange: setText, placeholder: "Search occasions…" }} onClear={() => { setTab("ALL"); setRange("90"); setFrom(""); setTo(""); setPage(1); }} filters={view === "calendar" ? [
+      { key: "month", label: "Month", chip: false, value: `${month.getFullYear()}-${month.getMonth()}`, onChange: (value) => { const [y, m] = value.split("-").map(Number); setMonth(new Date(y, m, 1)); }, options: months.map((value) => ({ value: `${value.getFullYear()}-${value.getMonth()}`, label: value.toLocaleDateString("en-GB", { month: "long", year: "numeric" }) })) },
+    ] : [
+        { key: "status", label: "Status", value: tab, none: "ALL", onChange: (value) => { setTab(value as Tab); setPage(1); }, options: TABS.map(({ key, label }) => ({ value: key, label: key === "ALL" ? "Any status" : `${label} (${count(key)})` })) },
+        { key: "range", label: "Date range", value: range, none: "90", onChange: (value) => { setRange(value); setPage(1); if (value !== "custom") { setFrom(""); setTo(""); } }, options: RANGES },
+        ...(range === "custom" ? [{ key: "from", label: "From", value: from, onChange: (value: string) => { setFrom(value); setPage(1); } }, { key: "to", label: "To", value: to, onChange: (value: string) => { setTo(value); setPage(1); } }] : []),
+        { key: "sort", label: "Sort by", chip: false, value: sort, onChange: (value) => { setSort(value as Sort); setPage(1); }, options: SORTS.map((option) => ({ value: option.key, label: option.label })) },
+    ]} />
 
     {view === "list" && range === "custom" && !customReady && !customOpen && <p className="text-sm text-muted">Pick a start and end date to see occasions.</p>}
     {view === "calendar" && <div className="flex flex-wrap items-center justify-between gap-3">
@@ -185,7 +210,7 @@ export function OccasionsBoard() {
     {view === "calendar"
       ? <CalendarView month={month} items={data?.items ?? []} loading={loading && !data} onSelect={setSelected} onDateClick={canPlan ? (iso) => setForm({ item: null, date: iso }) : undefined} />
       : <>
-        <div className="flex items-center gap-2 rounded-xl bg-white p-1 ring-1 ring-line/70 sm:p-1.5">
+        <div className="flex items-center gap-2 rounded-xl bg-white p-1 ring-1 ring-line/70 max-lg:hidden sm:p-1.5">
         <TabBar bare label="Status" wrapperClassName="min-w-0 flex-1">
           {TABS.map(({ key, label }) => <TabItem key={key} active={tab === key} count={count(key)} onClick={() => { setTab(key); setPage(1); }}>{label}</TabItem>)}
         </TabBar>
@@ -199,7 +224,25 @@ export function OccasionsBoard() {
         </div>
 
         <Card className="overflow-hidden">
-          <HoverScrollX>
+          {loading && !data ? <CardsMessage><Spinner /></CardsMessage>
+            : !data?.items.length ? <CardsMessage><CalendarDays size={28} className="text-slate-400" /><p className="mt-3 text-base font-semibold text-ink">{q || tab !== "ALL" ? "Nothing matches" : "No occasions in this range"}</p><p className="mt-1 text-sm text-muted">{q || tab !== "ALL" ? "Try another search or filter." : "Add an occasion, or choose a longer range."}</p></CardsMessage>
+            : <CardList label="Occasions" className={cn(loading && "opacity-60")}>
+              {data.items.map((item) => {
+                const action = actionFor(item);
+                const { icon: KindIcon } = KIND_META[item.kind];
+                // With a request already made, the card opens it; ⋮ still reaches the occasion itself (edit, delete, other requests).
+                const requestId = action.kind === "plan" || action.kind === "create" ? null : item.requestId;
+                return <RecordCard key={item.key} href={requestId ? `/requests/${requestId}` : undefined} onOpen={requestId ? undefined : () => setSelected(item)} openLabel={`Open ${item.name}, ${item.label}`}
+                  menu={requestId ? <button type="button" aria-label={`Occasion options for ${item.name}, ${item.label}`} title="Occasion options" className="press -my-2 -mr-2 flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-slate-100" onClick={() => setSelected(item)}><MoreVertical size={18} /></button> : undefined}
+                  eyebrow={countdownText(item.daysAway)} badge={<StatusPill status={item.status} />}
+                  avatar={<Subject item={item} />} title={<span className="capitalize">{item.name}</span>}
+                  subtitle={[item.sourceType === "COMPANY" ? "Company Event" : item.relationship, item.tenantName].filter(Boolean).join(" · ")} value={item.budget ? inr(item.budget) : undefined}
+                  actions={action.kind !== "plan" && action.kind !== "create" ? undefined : <Button size="sm" variant={action.kind === "plan" ? "primary" : "secondary"} className="min-h-10" disabled={!canPlan} onClick={() => act(item)}>{action.label}<ArrowRight size={15} aria-hidden /></Button>}>
+                  <p className="flex items-center justify-between gap-3"><span className="flex min-w-0 items-center gap-1.5 text-ink"><KindIcon size={15} aria-hidden className="shrink-0 text-brand" /><span className="truncate">{item.label}</span></span><span className="shrink-0 text-xs tabular-nums text-muted">{day(item.date)}</span></p>
+                </RecordCard>;
+              })}
+            </CardList>}
+          <HoverScrollX wrapperClassName="max-lg:hidden">
             <table className={cn(table.root, "min-w-[48rem] md:min-w-[56rem]")}>
               <thead className={table.head}><tr className={table.headRow}>{["Recipient / Event", "Occasion", "Date & Countdown", "Status", "Budget", "Action"].map((heading) => <th key={heading} scope="col" className={table.th}>{heading}</th>)}</tr></thead>
               <tbody>
@@ -240,6 +283,7 @@ export function OccasionsBoard() {
       onEdit={(item) => { setSelected(null); setForm({ item }); }}
       onDeleted={() => { setSelected(null); reload(); }} />
     {formAsk.dialog}{sendAsk.dialog}
+    {canPlan && <BottomActionSpace />}
     <AddOccasionPanel open={!!form && formAsk.ready} editing={form?.item ?? null} prefilledDate={form?.date} tenantId={formAsk.tenantId ?? tenantId} onClose={() => setForm(null)} onSaved={() => { setForm(null); reload(); }} />
     <EventSendSheet item={sending} onClose={() => setSending(null)} onSent={() => { setSending(null); reload(); }} />
     <SendGiftDialog target={sendAsk.ready ? companySend : null} tenantId={sendAsk.tenantId ?? tenantId} onClose={() => setCompanySend(null)} onSent={() => { setCompanySend(null); reload(); }} />
