@@ -122,3 +122,13 @@ button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
   .m-table td .text-xs, .m-table td.text-xs { font-size: 0.75rem; }
   .m-table tbody tr { height: 3.25rem; }
 }
+
+/* Dashboard banner: the new picture pushes the old one out. */
+.banner-in-right { animation: banner-in-right 500ms ease both; }
+.banner-in-left { animation: banner-in-left 500ms ease both; }
+.banner-out-left { animation: banner-out-left 500ms ease both; }
+.banner-out-right { animation: banner-out-right 500ms ease both; }
+@keyframes banner-in-right { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes banner-in-left { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes banner-out-left { from { transform: none; } to { transform: translateX(-100%); } }
+@keyframes banner-out-right { from { transform: none; } to { transform: translateX(100%); } }

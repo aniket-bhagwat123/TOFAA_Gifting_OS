@@ -1,25 +1,34 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type Banner, dashboardService } from "@/features/dashboard/dashboard.service";
+import { cn } from "@/lib/utils";
 
-const ROTATE_MS = 8000;
+const ROTATE_MS = 2500;
+const MAX_SLIDES = 3;
+const SWIPE_PX = 40;
+const START = { index: 0, from: -1, step: 1 };
 
 /**
- * The dashboard banner strip. Each slide is a 2156 × 198 picture managed in TOFAA CRM, for every client or for this one.
- * Loaded once each time the page opens (no timer). Nothing is cached on the way, so the list always matches the CRM at
- * that moment: a banner uploaded there shows on the next page change, one deleted there is gone on the next page change.
+ * The dashboard banner strip: up to three 2156 × 198 pictures managed in TOFAA CRM, for every client or for this one,
+ * sliding every 2.5 seconds. The picture is always shown whole and scales with the screen.
+ * Loaded once each time the page opens. Nothing is cached on the way, so the list always matches the CRM at that moment:
+ * a banner uploaded there shows on the next page change, one deleted there is gone on the next page change.
  */
 export function InsightBanner({ tenantId }: { tenantId?: string | null }) {
   const [banners, setBanners] = useState<Banner[]>([]);
   const [broken, setBroken] = useState<Set<string>>(() => new Set());
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [slide, setSlide] = useState(START);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [touching, setTouching] = useState(false);
+  const touchX = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setBanners([]); // never show the previous client's banners while the next ones load
+    setSlide(START);
     dashboardService.banners(tenantId)
       .then((next) => { if (!cancelled) setBanners(Array.isArray(next) ? next : []); })
       .catch(() => { if (!cancelled) setBanners([]); });
@@ -27,28 +36,59 @@ export function InsightBanner({ tenantId }: { tenantId?: string | null }) {
   }, [tenantId]);
 
   // A picture that no longer loads (deleted in the CRM a moment ago, or an expired link) is skipped, never shown broken.
-  const shown = banners.filter((banner) => !broken.has(banner.id));
+  // Under "All clients" the same banner arrives once per client, so each id counts once.
+  const shown = banners
+    .filter((banner, at) => !broken.has(banner.id) && banners.findIndex((other) => other.id === banner.id) === at)
+    .slice(0, MAX_SLIDES);
   const count = shown.length;
+  const current = count ? slide.index % count : 0;
+  const show = (index: number, step: number) => setSlide({ index: (index + count) % count, from: current, step });
+  const go = (step: number) => show(current + step, step);
 
+  // Restarts after every change, so a slide chosen by hand also stays for the full time.
   useEffect(() => {
-    if (count < 2 || paused) return;
-    const timer = window.setInterval(() => setIndex((value) => (value + 1) % count), ROTATE_MS);
-    return () => window.clearInterval(timer);
-  }, [count, paused]);
+    if (count < 2 || hovered || focused || touching || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setTimeout(() => go(1), ROTATE_MS);
+    return () => window.clearTimeout(timer);
+  }, [count, current, hovered, focused, touching]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!count) return null;
-  const banner = shown[index % count];
-  const go = (step: number) => setIndex((value) => (value + step + count) % count);
-  const arrow = "absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 text-ink shadow hover:bg-white";
+  const arrow = "absolute top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 text-ink shadow hover:bg-white sm:flex";
 
-  return <section aria-label="Announcements" aria-roledescription="carousel" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
-    className="relative overflow-hidden rounded-xl">
-    <img key={banner.id} src={banner.imageUrl} alt={banner.title ?? ""} width={2156} height={198} className="block h-auto w-full"
-      onError={() => setBroken((current) => new Set(current).add(banner.id))} />
-    {count > 1 && <>
-      <button type="button" aria-label="Previous banner" onClick={() => go(-1)} className={`${arrow} left-2`}><ChevronLeft size={16} /></button>
-      <button type="button" aria-label="Next banner" onClick={() => go(1)} className={`${arrow} right-2`}><ChevronRight size={16} /></button>
-      <span className="absolute bottom-1.5 right-3 rounded-full bg-black/45 px-2 py-0.5 text-[11px] tabular-nums text-white" aria-live="polite">{(index % count) + 1} / {count}</span>
-    </>}
+  return <section aria-label="Announcements" aria-roledescription="carousel"
+    onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }} onPointerLeave={() => setHovered(false)}
+    onFocus={(event) => setFocused(event.target.matches(":focus-visible"))}
+    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
+    <div className="relative">
+      <div className="relative aspect-[2156/198] w-full touch-pan-y overflow-hidden rounded-md sm:rounded-xl"
+        onTouchStart={(event) => { touchX.current = event.touches[0].clientX; setTouching(true); }}
+        onTouchCancel={() => { touchX.current = null; setTouching(false); }}
+        onTouchEnd={(event) => {
+          const moved = touchX.current === null ? 0 : event.changedTouches[0].clientX - touchX.current;
+          touchX.current = null; setTouching(false);
+          if (count > 1 && Math.abs(moved) >= SWIPE_PX) go(moved < 0 ? 1 : -1);
+        }}>
+        {shown.map((banner, at) => {
+          const on = at === current;
+          const leaving = !on && at === slide.from;
+          return <img key={banner.id} src={banner.imageUrl} alt={banner.title ?? ""} width={2156} height={198} draggable={false} aria-hidden={!on}
+            onError={() => setBroken((previous) => new Set(previous).add(banner.id))}
+            className={cn("absolute inset-0 h-full w-full object-contain", !on && !leaving && "invisible",
+              on && slide.from >= 0 && (slide.step > 0 ? "banner-in-right" : "banner-in-left"),
+              leaving && (slide.step > 0 ? "banner-out-left" : "banner-out-right"))} />;
+        })}
+      </div>
+      {count > 1 && <>
+        <button type="button" aria-label="Previous banner" onClick={() => go(-1)} className={`${arrow} left-2`}><ChevronLeft size={16} /></button>
+        <button type="button" aria-label="Next banner" onClick={() => go(1)} className={`${arrow} right-2`}><ChevronRight size={16} /></button>
+      </>}
+    </div>
+    {/* Under the picture: on a phone the strip is too short to carry controls. */}
+    {count > 1 && <div className="flex justify-center">
+      {shown.map((banner, at) => <button key={banner.id} type="button" aria-label={`Show banner ${at + 1} of ${count}`} aria-current={at === current}
+        onClick={() => { if (at !== current) show(at, at > current ? 1 : -1); }} className="flex h-6 min-w-6 items-center justify-center px-1">
+        <span className={cn("h-1.5 rounded-full transition-all", at === current ? "w-5 bg-brand" : "w-1.5 bg-slate-300")} />
+      </button>)}
+    </div>}
   </section>;
 }
