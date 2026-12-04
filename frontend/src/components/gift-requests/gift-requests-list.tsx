@@ -5,7 +5,7 @@ import { ownerOf } from "@/services/all-clients";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, Gift, MoreVertical, Plus, Search, Calendar as CalendarIcon, ListFilter, Users, UsersRound } from "lucide-react";
+import { Gift, Plus, Search, Calendar as CalendarIcon, ListFilter, Users, UsersRound } from "lucide-react";
 import { moduleConfig } from "@/features/modules/module-config";
 import { loadAllModuleRecords } from "@/features/modules/module-utils";
 import { getModuleRecords } from "@/features/modules/module.service";
@@ -15,10 +15,9 @@ import { SearchInput } from "@/components/ui/search-input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { FilterMenu } from "@/components/ui/filter-menu";
 import { HoverScrollX } from "@/components/ui/hover-scroll-x";
-import { control, iconButton, pageButton, table } from "@/components/ui/table-styles";
+import { control, pageButton, table } from "@/components/ui/table-styles";
 import { Avatar } from "@/components/ui/avatar";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -56,20 +55,6 @@ function createdLabel(value: string) {
   const when = new Date(value);
   if (when.toDateString() === new Date().toDateString()) return `Today, ${when.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
   return when.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
-
-function RowMenu({ request, canEdit, onEdit }: { request: GiftRequest; canEdit: boolean; onEdit: () => void }) {
-  const [open, setOpen] = useState(false);
-  const router = useRouter();
-  const item = "flex min-h-9 w-full items-center rounded-lg px-3 text-left text-sm text-ink hover:bg-slate-50";
-  return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><button type="button" aria-label={`More actions for ${codeOf(request)}`} onClick={(event) => event.stopPropagation()} className={iconButton}><MoreVertical size={16} /></button></PopoverTrigger>
-    <PopoverContent align="end" className="w-44 p-1.5" onClick={(event) => event.stopPropagation()}>
-      <button type="button" className={item} onClick={() => router.push(`/requests/${request.id}`)}>View details</button>
-      {canEdit && <button type="button" className={item} onClick={() => { setOpen(false); onEdit(); }}>Edit request</button>}
-      <button type="button" className={item} onClick={() => { void navigator.clipboard?.writeText(request.requestCode ?? "").catch(() => undefined); setOpen(false); }}>Copy request ID</button>
-    </PopoverContent>
-  </Popover>;
 }
 
 export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
@@ -188,41 +173,33 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
 
           {error && <div role="alert" className="mx-4 mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">We couldn't load your requests. {error}</div>}
           <HoverScrollX>
-            <table className={cn(table.root, "min-w-[56rem] md:min-w-[62rem]")}>
+            <table className={cn(table.root, "min-w-[52rem]")}>
               <thead className={table.head}><tr className={table.headRow}>
-                {["Request", "Recipient", "Occasion", "Requested by", "Budget", "Status", "Actions"].map((heading, index) => <th key={heading} scope="col" className={cn(table.th, index === 6 && "text-right")}>{heading}</th>)}
+                {["Request", "Recipient", "Occasion", "Requested by", "Budget", "Status"].map((heading, index) => <th key={heading} scope="col" className={cn(table.th, "md:px-4 md:first:pl-5 md:last:pr-5", index === 5 && "text-right")}>{heading}</th>)}
               </tr></thead>
               <tbody>
-                {items === null ? <tr><td colSpan={7} className="h-72 p-0"><div className="flex h-72 w-full items-center justify-center"><Spinner /></div></td></tr> : !items.length ? <tr><td colSpan={7} className="p-2">
+                {items === null ? <tr><td colSpan={6} className="h-72 p-0"><div className="flex h-72 w-full items-center justify-center"><Spinner /></div></td></tr> : !items.length ? <tr><td colSpan={6} className="p-2">
                   <><EmptyState title={filtered ? "No requests match" : "No gift requests yet"} description={filtered ? "Try a different status, recipient, group or search." : "Ready to send something special? Start a gift request."} action={filtered ? <Button variant="secondary" onClick={reset}>Reset filters</Button> : undefined} /><DidYouMean term={query ? search : ""} onPick={setSearch} watch={`${tenantId}|${status}|${recipientId}|${groupId}|${range.dateFrom}|${range.dateTo}`} load={() => listNames(`/tenants/${tenantId}/gift-requests`, { status: status === "ALL" ? undefined : status, recipientId: recipientId || undefined, groupId: groupId || undefined, dateFrom: range.dateFrom, dateTo: range.dateTo }, (r: GiftRequest) => [r.recipientName, r.title])} /></>
                 </td></tr> : items.map((request) => {
                   const occasion = request.occasionName ?? request.eventName;
                   const occasionDate = request.occasionDate ?? request.eventDate ?? request.deliveryDate;
-                  // A super admin can finish their drafts; answering a request for information stays with the client.
-                  const editable = isClient ? request.status === "DRAFT" || request.status === "NEEDS_INFO" : user?.platformRole === "SUPER_ADMIN" && request.status === "DRAFT";
-                  const cell = table.td;
+                  const cell = cn(table.td, "md:px-4 md:first:pl-5 md:last:pr-5");
                   return <tr key={request.id} onClick={() => router.push(`/requests/${request.id}`)} className={cn(table.row, "group cursor-pointer")}>
                     <td className={cell}>
-                      <Link href={`/requests/${request.id}`} onClick={(event) => event.stopPropagation()} className="block whitespace-nowrap text-sm font-semibold text-ink hover:underline">{codeOf(request)}</Link>
-                      <span className="mt-1 block whitespace-nowrap text-xs tabular-nums text-muted">{createdLabel(request.createdAt)}</span>
+                      <Link href={`/requests/${request.id}`} onClick={(event) => event.stopPropagation()} className="block whitespace-nowrap text-sm font-semibold leading-snug text-ink hover:underline">{codeOf(request)}</Link>
+                      <span className="block whitespace-nowrap text-xs leading-snug tabular-nums text-muted">{createdLabel(request.createdAt)}</span>
                     </td>
                     <td className={cell}>
-                      <div className="flex items-center gap-3"><Avatar name={request.recipientName} src={request.recipientAvatarUrl} className="h-9 w-9 text-xs" /><div className="min-w-0"><p className="max-w-[11rem] truncate text-sm font-semibold text-ink">{request.recipientName ?? "—"}</p><p className="max-w-[11rem] truncate text-xs text-muted">{[request.relationship, (request as GiftRequest & { tenantName?: string }).tenantName].filter(Boolean).join(" · ")}</p></div></div>
+                      <div className="flex items-center gap-3"><Avatar name={request.recipientName} src={request.recipientAvatarUrl} className="h-9 w-9 text-xs" /><div className="min-w-0"><p className="max-w-[12rem] truncate text-sm font-semibold leading-snug text-ink">{request.recipientName ?? "—"}</p><p className="max-w-[12rem] truncate text-xs leading-snug text-muted">{[request.relationship, (request as GiftRequest & { tenantName?: string }).tenantName].filter(Boolean).join(" · ") || "—"}</p></div></div>
                     </td>
                     <td className={cell}>
-                      <div className="flex items-center gap-3"><span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><Gift size={20} /></span><div className="min-w-0"><p className="max-w-[11rem] truncate text-sm font-medium text-ink">{occasion ?? "—"}</p><p className="whitespace-nowrap text-xs tabular-nums text-muted">{occasionDate ? day(occasionDate) : ""}</p></div></div>
+                      <div className="flex items-center gap-3"><span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><Gift size={18} /></span><div className="min-w-0"><p className="max-w-[12rem] truncate text-sm font-medium leading-snug text-ink">{occasion ?? "—"}</p><p className="whitespace-nowrap text-xs leading-snug tabular-nums text-muted">{occasionDate ? day(occasionDate) : "—"}</p></div></div>
                     </td>
                     <td className={cell}>
-                      <div className="flex items-center gap-3"><Avatar name={request.createdByName} src={request.createdByAvatarUrl} className="h-9 w-9 text-xs" /><div className="min-w-0"><p className="max-w-[10rem] truncate text-sm font-medium text-ink">{request.createdByName ?? "—"}</p><p className="text-xs text-muted">{roleShort(request.createdByRole)}</p></div></div>
+                      <div className="flex items-center gap-3"><Avatar name={request.createdByName} src={request.createdByAvatarUrl} className="h-9 w-9 text-xs" /><div className="min-w-0"><p className="max-w-[11rem] truncate text-sm font-medium leading-snug text-ink">{request.createdByName ?? "—"}</p><p className="text-xs leading-snug text-muted">{roleShort(request.createdByRole) || "—"}</p></div></div>
                     </td>
                     <td className={cn(cell, "whitespace-nowrap text-sm font-semibold tabular-nums text-ink")}>{budgetLabel(request)}</td>
-                    <td className={cell}><StatusChip status={request.status} /></td>
-                    <td className={cell}>
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Link href={`/requests/${request.id}`} onClick={(event) => event.stopPropagation()}><Button size="sm" variant="secondary" className="min-h-9 rounded-lg px-3 text-sm"><Eye size={16} /> View</Button></Link>
-                        <RowMenu request={request} canEdit={editable} onEdit={() => setWizard({ editId: request.id })} />
-                      </div>
-                    </td>
+                    <td className={cn(cell, "text-right")}><StatusChip status={request.status} /></td>
                   </tr>;
                 })}
               </tbody>

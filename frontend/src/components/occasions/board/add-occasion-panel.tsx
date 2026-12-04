@@ -115,7 +115,7 @@ export function AddOccasionPanel({ open, editing, prefilledDate, tenantId, onClo
   const error = (key: string) => errors[key] ? <p role="alert" className="mt-1 text-sm text-rose-600">{errors[key]}</p> : null;
   const HeaderIcon = company ? Building2 : CalendarPlus;
 
-  return <FormPanel open={open} onClose={addingPerson ? () => undefined : onClose} width="md" locked={saving} onSubmit={save} icon={<HeaderIcon size={26} />} title={editing ? "Edit Occasion" : "Add Occasion"} description={editing ? "Change the details of this occasion." : "Add an important date to your company's gifting calendar."}
+  return <FormPanel open={open} onClose={addingPerson ? () => undefined : onClose} width="md" locked={saving} onSubmit={save} icon={<HeaderIcon size={26} />} title={editing ? "Edit Occasion" : "Add Occasion"} description={editing ? "Change the details of this occasion." : undefined}
     submitLabel={editing ? "Save changes" : "Save Occasion"}>
       {!editing && <div role="tablist" aria-label="Occasion type" className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100 p-1">
         {([["RECIPIENT", "Recipient Occasion"], ["COMPANY", "Company Occasion"]] as const).map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={form.mode === value} onClick={() => set({ mode: value })} className={cn("press min-h-11 rounded-xl px-3 text-sm font-semibold", form.mode === value ? "border border-brand bg-white text-brand shadow-sm" : "text-slate-700")}>{label}</button>)}
@@ -137,7 +137,7 @@ export function AddOccasionPanel({ open, editing, prefilledDate, tenantId, onClo
       </> : <>
         <section className="space-y-4"><h3 className={sectionTitle}>1. Recipient Details</h3>
           <div><span id="occ-recipient-label" className={fieldLabel}>Recipient<RequiredMark /></span>
-            {editing ? <p className="min-h-10 rounded-md border border-line bg-slate-50 px-3 py-2 text-sm capitalize text-ink">{editing.name}</p>
+            {editing ? <p className="min-h-[2.65rem] rounded-xl border border-line bg-slate-50 px-3 py-2 text-sm capitalize text-ink">{editing.name}</p>
               : <SearchableSelect name="recipientId" labelId="occ-recipient-label" options={(recipients ?? []).map((row) => ({ id: String(row.id), label: String(row.name ?? "Unnamed"), searchText: String(row.mobileNumber ?? "") }))} value={form.recipientId} loading={!recipients && !loadError} loadError={loadError} placeholder="Search and select recipient…" error={errors.recipientId} required onChange={(value) => set({ recipientId: value })} />}
             {!editing && <NoPeople tenantId={tenantId} empty={recipients?.length === 0} onAdded={personAdded} onOpenChange={setAddingPerson} />}
             {error("recipientId")}</div>
