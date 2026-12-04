@@ -53,7 +53,7 @@ export function InsightBanner({ tenantId }: { tenantId?: string | null }) {
   }, [count, current, hovered, focused, touching]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!count) return null;
-  const arrow = "absolute top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 text-ink shadow hover:bg-white sm:flex";
+  const arrow = "absolute top-1/2 z-10 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 text-ink shadow hover:bg-white sm:h-8 sm:w-8";
 
   return <section aria-label="Announcements" aria-roledescription="carousel"
     onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }} onPointerLeave={() => setHovered(false)}
@@ -79,11 +79,11 @@ export function InsightBanner({ tenantId }: { tenantId?: string | null }) {
         })}
       </div>
       {count > 1 && <>
-        <button type="button" aria-label="Previous banner" onClick={() => go(-1)} className={`${arrow} left-2`}><ChevronLeft size={16} /></button>
-        <button type="button" aria-label="Next banner" onClick={() => go(1)} className={`${arrow} right-2`}><ChevronRight size={16} /></button>
+        <button type="button" aria-label="Previous banner" onClick={() => go(-1)} className={`${arrow} left-1 sm:left-2`}><ChevronLeft size={16} /></button>
+        <button type="button" aria-label="Next banner" onClick={() => go(1)} className={`${arrow} right-1 sm:right-2`}><ChevronRight size={16} /></button>
       </>}
     </div>
-    {/* Under the picture: on a phone the strip is too short to carry controls. */}
+    {/* Under the picture: on a phone the strip is too short to carry the dots too. */}
     {count > 1 && <div className="flex justify-center">
       {shown.map((banner, at) => <button key={banner.id} type="button" aria-label={`Show banner ${at + 1} of ${count}`} aria-current={at === current}
         onClick={() => { if (at !== current) show(at, at > current ? 1 : -1); }} className="flex h-6 min-w-6 items-center justify-center px-1">
