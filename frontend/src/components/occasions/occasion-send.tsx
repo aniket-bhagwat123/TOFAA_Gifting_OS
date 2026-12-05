@@ -128,7 +128,7 @@ export function OccasionSend({ occasionId }: { occasionId: string }) {
     </Card> : <form noValidate onSubmit={send} className="space-y-6">
       <Card className="space-y-7 p-6 sm:p-8">
         <label className="block space-y-1.5 text-sm font-medium text-ink"><span className="text-base font-semibold">1. Budget for each person (₹)</span>
-          <input type="number" min={1} step="any" inputMode="decimal" value={budget} onChange={(event) => { setBudget(event.target.value); setError(null); }} placeholder="Enter budget" className={inputClass} />
+          <input type="number" min={1} step="any" inputMode="decimal" onKeyDown={(event) => { if (["e", "E", "+", "-"].includes(event.key)) event.preventDefault(); }} value={budget} onChange={(event) => { setBudget(event.target.value); setError(null); }} placeholder="Enter budget" className={inputClass} />
           <span className="block text-xs font-normal text-muted">{creditsEach !== null ? `About ${num(creditsEach)} credits each.` : "The same amount for everyone you pick."}</span>
         </label>
 

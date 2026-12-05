@@ -40,7 +40,7 @@ class CrmBanner(BaseModel):
     id: str
     title: str | None = None
     image_url: str  # the wide picture (2156 x 198), used on laptops and desktops
-    mobile_image_url: str | None = None  # phones, 1080 x 540
+    mobile_image_url: str | None = None  # phones, 1080 x 216
     tablet_image_url: str | None = None  # tablets, 1536 x 512
 
     @field_validator("image_url")

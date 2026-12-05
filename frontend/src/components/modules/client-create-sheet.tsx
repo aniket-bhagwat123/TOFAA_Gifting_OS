@@ -427,21 +427,21 @@ export function ClientCreateSheet({
               <div key={user._localId} className="relative rounded-xl border border-line/70 bg-slate-50/60 px-3 py-2.5">
                 {/* Header row: avatar + badge + role + remove */}
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-2 max-md:flex-1">
                     {/* User photo picker */}
                     <UserAvatarPicker
                       user={user}
                       tenantId={isEdit ? String(editClient?.id ?? "") : ""}
                       onUpdate={(patch) => updateUser(user._localId, patch)}
                     />
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${user.serverId ? "bg-slate-100 text-slate-600" : "bg-brand/10 text-brand"}`}>
+                    <span className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${user.serverId ? "bg-slate-100 text-slate-600" : "bg-brand/10 text-brand"}`}>
                       {user.serverId ? "Existing" : `New · #${index + 1}`}
                     </span>
                     {!individual && (
                       <select
                         value={user.role}
                         onChange={(e) => updateUser(user._localId, { role: e.target.value as ClientRole })}
-                        className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15"
+                        className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-medium text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/15 max-md:h-10 max-md:min-w-0 max-md:flex-1 max-md:rounded-full max-md:text-sm"
                       >
                         {CLIENT_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                       </select>
@@ -451,13 +451,13 @@ export function ClientCreateSheet({
                     type="button"
                     onClick={() => removeUser(user._localId, user.serverId)}
                     title={user.serverId ? "Deactivate user" : "Remove"}
-                    className="press flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    className="press flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 max-md:h-10 max-md:w-10 max-md:rounded-full"
                   >
                     <Trash2 size={15} />
                   </button>
                 </div>
 
-                <div className="grid gap-2 grid-cols-3">
+                <div className="grid gap-2 max-md:gap-3 md:grid-cols-3">
                   <div className="space-y-1">
                     <label className="block text-xs font-medium text-ink">Full name <RequiredMark /></label>
                     <input
@@ -492,7 +492,7 @@ export function ClientCreateSheet({
                         type="button"
                         onClick={() => updateUser(user._localId, { password: generatePassword(), showPwd: true })}
                         title="Generate password"
-                        className="press flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-brand hover:bg-brand/10"
+                        className="press flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-brand hover:bg-brand/10 max-md:min-h-8 max-md:px-2 max-md:text-xs"
                       >
                         <RefreshCw size={9} /> Generate
                       </button>
@@ -509,7 +509,8 @@ export function ClientCreateSheet({
                       <button
                         type="button"
                         onClick={() => updateUser(user._localId, { showPwd: !user.showPwd })}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-ink"
+                        aria-label={user.showPwd ? "Hide password" : "Show password"}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-ink max-md:right-1 max-md:p-2"
                       >
                         {user.showPwd ? <EyeOff size={14} /> : <Eye size={14} />}
                       </button>

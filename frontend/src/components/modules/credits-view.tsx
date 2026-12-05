@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { X } from "lucide-react";
+import { Pagination } from "@/components/ui/pagination";
 import { toast } from "sonner";
 import { useAppSelector } from "@/store/hooks";
 import { getApiErrorMessage } from "@/services/api-client";
@@ -234,11 +235,7 @@ export function CreditsView() {
             })}
           </tbody>
         </table></HoverScrollX>
-        {totalPages > 1 && <div className="flex items-center justify-between gap-3 border-t border-line/70 px-5 py-3">
-          <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} /> Previous</Button>
-          <span className="text-sm text-muted">Page {page} of {totalPages}</span>
-          <Button size="sm" variant="secondary" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Next <ChevronRight size={16} /></Button>
-        </div>}
+        {totalPages > 1 && <Pagination className="border-t border-line/70 px-4 py-3 sm:px-5" page={page} pages={totalPages} onPage={setPage} total={Number(ledger?.pagination?.totalRecords ?? ledger?.pagination?.total_records ?? 0)} pageSize={10} noun="entry" nouns="entries" />}
       </> : <>
       {!requests.length ? <CardsMessage><p className="text-muted">No credit requests yet.</p></CardsMessage> : <CardList label="Credit requests">
         {requests.map((request) => {

@@ -2,7 +2,7 @@
 
 import { useClientFirst } from "@/components/layout/client-chooser";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search,ChevronLeft, ChevronRight, Power, ShieldQuestion, Trash2, Plus, Pencil } from "lucide-react";
+import { Search, Power, ShieldQuestion, Trash2, Plus, Pencil, Wallet } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { loadModule } from "@/features/modules/modules.slice";
 import { moduleConfig, type ModuleAction, type ModuleField } from "@/features/modules/module-config";
@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { DatePickerField } from "@/components/ui/date-picker-field";
 import { titleCase, formatCurrency, formatDate, cn } from "@/lib/utils";
 import { control, table } from "@/components/ui/table-styles";
+import { Pagination } from "@/components/ui/pagination";
 import { Sheet } from "@/components/ui/sheet";
 import { FormPanel } from "@/components/ui/form-panel";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -35,7 +36,8 @@ import { getApiErrorMessage } from "@/services/api-client";
 import { toast } from "sonner";
 import { DidYouMean } from "@/components/ui/did-you-mean";
 import { CardField, CardList, RecordCard } from "@/components/ui/record-card";
-import { MobileFilters } from "@/components/ui/mobile-filters";
+import { BottomAction, BottomActionSpace, MobileFilters } from "@/components/ui/mobile-filters";
+import { CompactCards, type CardAction, type CardLook } from "./compact-cards";
 
 
 type ModuleDialog =
@@ -302,9 +304,37 @@ export function ModuleList({ moduleKey }: { moduleKey: string }) {
     if (typeof value === "object") return Array.isArray(value) ? value.map((item) => (typeof item === "object" ? "" : String(item))).filter(Boolean).join(", ") || "—" : "—";
     return String(value);
   };
+  const editRow = (row: Record<string, unknown>) => { setFieldErrors({}); setSelectedRecipientIds(Array.isArray(row.recipientIds) ? row.recipientIds.map(String) : []); setEditor(row); };
+  // Events and Clients follow Gift requests below `lg`: search above the list, the add button at the bottom, one compact row each.
+  const isEvents = moduleKey === "events";
+  const compact = isEvents || moduleKey === "clients";
+  const compactActions = (row: Record<string, unknown>): CardAction[] => [
+    ...(canEdit ? [{ label: "Edit", Icon: Pencil, run: () => (moduleKey === "clients" ? setClientEditTarget(row) : editRow(row)) }] : []),
+    ...actionsFor(row).map((action) => ({ label: action.label, Icon: /budget/i.test(action.label) ? Wallet : Power, run: () => runAction(action) })),
+    ...(config.deletePath && (moduleKey !== "clients" || isSuperAdmin) ? [{ label: "Delete", Icon: Trash2, danger: true, run: () => void deleteRecord(row) }] : []),
+  ];
+  const lookOf = (row: Record<string, unknown>): CardLook => {
+    const added = row.createdAt ? `Added ${formatDate(String(row.createdAt))}` : "";
+    if (!isEvents) {
+      const name = String(row.name ?? "Unnamed client");
+      const type = titleCase(String(row.tenantType ?? "").toLowerCase());
+      return { title: name, lines: [type, added], about: type, leading: <Avatar name={name} src={row.logoUrl as string | undefined} shape="square" className="h-11 w-11 text-sm" /> };
+    }
+    const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(row.eventDate ?? ""));
+    const day = date ? formatDate(String(row.eventDate)) : "";
+    return {
+      title: String(row.eventName ?? "Unnamed event"), about: day || "No date",
+      lines: [[row.tenantName, date?.[1]].filter(Boolean).join(" · "), added],
+      // the date as a calendar leaf
+      leading: <span className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg bg-brand-soft leading-none text-brand">
+        {date ? <><span className="text-[10px] font-semibold uppercase">{day.split(" ")[1]}</span><span className="mt-0.5 text-base font-bold tabular-nums">{Number(date[3])}</span></> : "—"}
+      </span>,
+    };
+  };
+  const addButton = canCreate && <Button variant="primary" size="lg" className={compact ? "max-lg:min-h-12 max-lg:w-full" : undefined} onClick={() => { setFieldErrors({}); setSelectedRecipientIds([]); setSelectedGiftRecipientId(""); setSelectedGiftEventId(""); setSelectedGiftOccasionId(""); setEditor(null); }}><Plus size={16} /> Add {noun}</Button>;
   const rowButtons = (row: Record<string, unknown>) => <>
     {canEdit && moduleKey === "clients" && <Button size="sm" variant="secondary" onClick={() => setClientEditTarget(row)}>Edit</Button>}
-    {canEdit && moduleKey !== "clients" && <Button size="sm" variant="secondary" onClick={() => { setFieldErrors({}); setSelectedRecipientIds(Array.isArray(row.recipientIds) ? row.recipientIds.map(String) : []); setEditor(row); }}>Edit</Button>}
+    {canEdit && moduleKey !== "clients" && <Button size="sm" variant="secondary" onClick={() => editRow(row)}>Edit</Button>}
     {config.deletePath && (moduleKey !== "clients" || user?.platformRole === "SUPER_ADMIN") && <Button size="sm" variant="secondary" className="text-rose-700" onClick={() => void deleteRecord(row)}>Delete</Button>}
     {actionsFor(row).map((action) => <Button key={action.label} size="sm" variant="secondary" onClick={() => void runAction(action)}>{action.label}</Button>)}
   </>;
@@ -318,16 +348,17 @@ export function ModuleList({ moduleKey }: { moduleKey: string }) {
   return <>
     <ClientCreateSheet open={clientCreateOpen} onClose={() => setClientCreateOpen(false)} onCreated={load} />
     <ClientCreateSheet open={!!clientEditTarget} editClient={clientEditTarget} onClose={() => setClientEditTarget(undefined)} onCreated={load} />
+    {compact && <MobileFilters className="mb-4" search={{ value: search, onChange: setSearch, placeholder: `Search ${config.title.toLowerCase()}…` }} />}
     <Card className="overflow-hidden">
-      <div className="flex flex-col gap-3 border-b border-line/70 px-4 py-3 max-lg:[&>a>button]:w-full max-lg:[&>button]:w-full lg:flex-row lg:items-center lg:justify-between">
-        <MobileFilters search={{ value: search, onChange: setSearch, placeholder: `Search ${config.title.toLowerCase()}` }} />
+      <div className={cn("flex flex-col gap-3 border-b border-line/70 px-4 py-3 max-lg:[&>a>button]:w-full max-lg:[&>button]:w-full lg:flex-row lg:items-center lg:justify-between", compact && "max-lg:hidden")}>
+        {!compact && <MobileFilters search={{ value: search, onChange: setSearch, placeholder: `Search ${config.title.toLowerCase()}` }} />}
         <div className="relative w-full max-lg:hidden sm:max-w-sm"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label={`Search ${config.title.toLowerCase()}`} placeholder={`Search ${config.title.toLowerCase()}`} className={cn(control, "w-full pl-9")} /></div>
-        {moduleKey === "recipients" ? <Link href="/recipients?new=1"><Button variant="primary" size="lg"><Plus size={16} /> Add person</Button></Link> : moduleKey === "clients" && canCreate ? <Button variant="primary" size="lg" onClick={() => setClientCreateOpen(true)}><Plus size={16} /> Add client</Button> : canCreate ? <Button variant="primary" size="lg" onClick={() => { setFieldErrors({}); setSelectedRecipientIds([]); setSelectedGiftRecipientId(""); setSelectedGiftEventId(""); setSelectedGiftOccasionId(""); setEditor(null); }}><Plus size={16} /> Add {noun}</Button> : null}
+        {moduleKey === "recipients" ? <Link href="/recipients?new=1"><Button variant="primary" size="lg"><Plus size={16} /> Add person</Button></Link> : moduleKey === "clients" && canCreate ? <BottomAction><Button variant="primary" size="lg" className="max-lg:min-h-12 max-lg:w-full" onClick={() => setClientCreateOpen(true)}><Plus size={16} /> Add client</Button></BottomAction> : isEvents ? addButton && <BottomAction>{addButton}</BottomAction> : addButton || null}
       </div>
       {typeof endpoint === "string" && entry?.error && <div role="alert" className="m-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><span>We couldn't load this just now. {entry.error}</span><Button size="sm" variant="secondary" onClick={load}>Try again</Button></div>}
       {typeof endpoint !== "string" && <div role="alert" className="m-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{endpoint}</div>}
       {columns.length ? <>
-        {loadingFirst ? <CardList label="Loading">{Array.from({ length: 3 }).map((_, i) => <li key={i} className="h-24 animate-pulse rounded-2xl bg-slate-100" />)}</CardList> : filteredRows.length > 0 && <CardList label={config.title}>
+        {loadingFirst ? <CardList label="Loading">{Array.from({ length: 3 }).map((_, i) => <li key={i} className="h-24 animate-pulse rounded-2xl bg-slate-100" />)}</CardList> : filteredRows.length > 0 && (compact ? <CompactCards label={config.title} rows={filteredRows} look={lookOf} status={(row) => (isEvents ? renderCell("isActive", row.isActive) : renderCell("status", row.status))} actionsFor={compactActions} /> : <CardList label={config.title}>
           {filteredRows.map((row, i) => {
             const [first, ...rest] = columns;
             const status = rest.find((col) => col.toLowerCase().includes("status"));
@@ -339,7 +370,7 @@ export function ModuleList({ moduleKey }: { moduleKey: string }) {
               {rest.filter((col) => col !== status).map((col) => <CardField key={col} label={labelOf(col)}>{renderCell(col, row[col])}</CardField>)}
             </RecordCard>;
           })}
-        </CardList>}
+        </CardList>)}
         <HoverScrollX wrapperClassName="max-lg:hidden"><table className={table.root}>
           <thead className={table.head}><tr className={table.headRow}>{columns.map((col) => <th key={col} className={table.th}>{labelOf(col)}</th>)}{hasActions && <th className={cn(table.th, "text-right")}>Actions</th>}</tr></thead>
           <tbody>
@@ -352,8 +383,9 @@ export function ModuleList({ moduleKey }: { moduleKey: string }) {
           <DidYouMean term={search} onPick={setSearch} names={rows.flatMap((row) => Object.entries(row).filter(([key, value]) => /name|title|occasion/i.test(key) && typeof value === "string").map(([, value]) => value as string))} />
         )}
       </> : <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">{filteredRows.length ? filteredRows.flatMap((row) => Object.entries(row)).filter(([, value]) => typeof value !== "object" || value === null).map(([key, value]) => <div key={key} className="rounded-2xl border border-line/70 p-4"><p className="text-sm text-muted">{labelOf(key)}</p><p className="mt-1 break-words text-base font-semibold text-ink">{renderCell(key, value)}</p></div>) : <p className="col-span-full py-10 text-center text-sm text-muted">{entry?.status === "loading" ? "Loading…" : "Nothing to show yet."}</p>}</div>}
-      {isList && totalPages > 1 && <div className={cn(table.footer, "flex-nowrap")}><p className="hidden text-sm text-muted sm:block">{total} in total</p><div className="flex w-full items-center justify-between gap-2 sm:w-auto"><Button variant="secondary" size="sm" disabled={page <= 1 || entry?.status === "loading"} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} /> Previous</Button><span className="px-2 text-sm text-muted">Page {page} of {totalPages}</span><Button variant="secondary" size="sm" disabled={page >= totalPages || entry?.status === "loading"} onClick={() => setPage((value) => value + 1)}>Next <ChevronRight size={16} /></Button></div></div>}
+      {isList && totalPages > 1 && <Pagination className="border-t border-line/70 px-4 py-3 sm:px-5" page={page} pages={totalPages} onPage={setPage} total={total} pageSize={pageSize} noun={noun} busy={entry?.status === "loading"} />}
     </Card>
+    {compact && canCreate && <BottomActionSpace />}
     {ask.dialog}
     <FormPanel open={editor !== undefined && ask.ready} locked={saving} width={config.modalWidth ?? "md"} onSubmit={saveRecord} icon={editor ? <Pencil size={26} /> : <Plus size={26} />}
       title={editor ? `Edit ${noun}` : `Add ${noun}`} description={editor ? `Change the details of this ${noun}.` : `Fill in the details to add a new ${noun}.`}

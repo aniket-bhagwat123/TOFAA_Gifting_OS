@@ -62,7 +62,6 @@ def test_nothing_is_made_while_switched_off(monkeypatch):
 @pytest.mark.parametrize("status,extra", [
     ("DEACTIVATED", {}),
     ("ACTIVE", {"delivery_date": date.today() - timedelta(days=1)}),
-    ("ACTIVE", {"relationship": None}),
 ])
 def test_a_refused_request_leaves_nothing_behind(monkeypatch, status, extra):
     monkeypatch.setattr(settings, "CRM_KAM_ACTIONS_ENABLED", True)

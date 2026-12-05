@@ -15,13 +15,30 @@ def test_complete_request_can_be_submitted():
     GiftRequestService._require_complete(complete)
 
 
-@pytest.mark.parametrize("field", ["occasion_id", "delivery_date", "budget_max", "relationship"])
+@pytest.mark.parametrize("field", ["occasion_id", "delivery_date", "budget_max"])
 def test_submit_lists_what_is_missing(field):
     row = {**complete, field: None}
     with pytest.raises(HTTPException) as caught:
         GiftRequestService._require_complete(row)
     assert caught.value.status_code == 422
     assert caught.value.detail.startswith("Please add ")
+
+
+def test_relationship_is_optional():
+    GiftRequestService._require_complete({**complete, "relationship": None})
+
+
+def test_sending_uses_the_chosen_relationship_else_each_persons_own():
+    class Query:
+        def __getattr__(self, name):
+            return lambda *args, **kwargs: self
+
+        def execute(self):
+            return type("R", (), {"data": [{"id": "a", "relationship": "PARTNER"}, {"id": "b", "relationship": "CLIENT"}, {"id": "c", "relationship": None}]})()
+
+    service = GiftRequestService(database=type("D", (), {"table": lambda self, name: Query()})())
+    assert service._relationships("t", ["a", "b", "c"], None) == {"a": "Business Partner", "b": "Client"}
+    assert service._relationships("t", ["a", "c"], " Friend ") == {"a": "Friend", "c": "Friend"}
 
 
 def test_submit_rejects_a_past_delivery_date():

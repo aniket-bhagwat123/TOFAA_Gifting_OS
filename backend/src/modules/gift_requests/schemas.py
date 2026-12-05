@@ -206,6 +206,7 @@ class SendGiftsRequest(BaseModel):
     group_ids: list[UUID] = Field(default_factory=list, max_length=50)
     budget_per_recipient: Decimal = Field(gt=0, le=10_000_000, max_digits=12, decimal_places=2)
     note: str | None = Field(default=None, max_length=2000)
+    relationship: str | None = Field(default=None, max_length=60)  # left empty: each person's saved one
     # Optional delivery details for every gift sent. Without them the occasion date and each person's saved address are used.
     delivery_date: date | None = None
     delivery_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -224,6 +225,7 @@ class SendEventGiftRequest(BaseModel):
 
     budget_per_recipient: Decimal = Field(gt=0, le=10_000_000, max_digits=12, decimal_places=2)
     note: str | None = Field(default=None, max_length=2000)
+    relationship: str | None = Field(default=None, max_length=60)  # left empty: each person's saved one
     # Optional delivery details for every gift sent. Without them the occasion date and each person's saved address are used.
     delivery_date: date | None = None
     delivery_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")

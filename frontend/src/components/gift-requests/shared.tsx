@@ -64,9 +64,9 @@ export function parseBudget(text: string): { min: number; max: number } | null |
   const [min, max = min] = numbers;
   return min > max ? "invalid" : { min, max };
 }
-/** Formats numeric tokens in a budget input using Indian comma grouping (e.g. 1,00,000), preserving decimals and ranges. */
+/** Formats numeric tokens in a budget input using Indian comma grouping (e.g. 1,00,000), preserving decimals and ranges. Anything else typed is dropped. */
 export function formatBudgetInput(value: string): string {
-  return value.replace(/[₹,]/g, "").replace(/\d+(?:\.\d*)?/g, (token) => {
+  return value.replace(/rs\.?|inr/gi, "").replace(/to/gi, "-").replace(/[^\d.,–—-]/g, "").replace(/,/g, "").replace(/\d+(?:\.\d*)?/g, (token) => {
     const dot = token.indexOf(".");
     const intPart = (dot === -1 ? token : token.slice(0, dot)).replace(/^0+(?=\d)/, "");
     const decPart = dot === -1 ? "" : token.slice(dot);

@@ -4,11 +4,13 @@ import { ownerOf } from "@/services/all-clients";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, Gift, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, Gift, MessageCircleQuestion, PackageCheck, PackageOpen, Pencil, Plus, Trash2, Truck, XCircle, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { getModuleRecords, mutateModule } from "@/features/modules/module.service";
 import { getApiErrorMessage } from "@/services/api-client";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { RequiredMark } from "@/components/ui/required-mark";
 import { Card } from "@/components/ui/card";
 import { Avatar } from "@/components/ui/avatar";
 import { ImageUpload, sendImage } from "@/components/ui/image-upload";
@@ -45,7 +47,18 @@ const eventTitle = (event: GiftEvent, optionCount: number) => {
 };
 const roleLabel = (role?: string | null) => (role === "KAM" ? " (KAM)" : role === "SUPER_ADMIN" ? " (TOFAA)" : "");
 
-type Dialog = { kind: "cancel" } | { kind: "note"; action: "request-info" | "reject" } | { kind: "proposal" } | null;
+type Step = "start-review" | "start-fulfilment" | "dispatch" | "deliver";
+type Dialog = { kind: "cancel" } | { kind: "note"; action: "request-info" | "reject" } | { kind: "proposal" } | { kind: "step"; action: Step } | null;
+// How each stage looks in its popup (the same icons and colours as TOFAA CRM), and the status it leads to.
+type Look = { Icon: LucideIcon; tint: string };
+const STEP_LOOK: Record<Step, Look & { title: string; to: GiftStatus; done: string; text: string }> = {
+  "start-review": { Icon: ClipboardCheck, tint: "bg-blue-100 text-blue-600 ring-blue-50", title: "Start review?", to: "IN_REVIEW", done: "Review started.", text: "You will start working on this request. The client will see that it is being reviewed." },
+  "start-fulfilment": { Icon: PackageOpen, tint: "bg-violet-100 text-violet-600 ring-violet-50", title: "Start preparing?", to: "IN_PROGRESS", done: "Marked in progress.", text: "Ready to prepare the gift? The client will see that work has started." },
+  dispatch: { Icon: Truck, tint: "bg-sky-100 text-sky-600 ring-sky-50", title: "Mark dispatched?", to: "DISPATCHED", done: "Marked as dispatched.", text: "Has the gift been sent? The client will see that it is on its way." },
+  deliver: { Icon: PackageCheck, tint: "bg-green-100 text-green-600 ring-green-50", title: "Mark delivered?", to: "DELIVERED", done: "Marked as delivered.", text: "Has the gift reached the recipient? The client will see it as delivered." },
+};
+const INFO_LOOK: Look = { Icon: MessageCircleQuestion, tint: "bg-amber-100 text-amber-600 ring-amber-50" };
+const STOP_LOOK: Look = { Icon: XCircle, tint: "bg-red-100 text-red-600 ring-red-50" };
 type DraftOption = { name: string; description: string; price: string; imageUrl: string };
 
 export function GiftRequestDetail({ requestId }: { requestId: string }) {
@@ -66,6 +79,7 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
   const [editing, setEditing] = useState(useSearchParams().get("edit") === "1");
   const [editingDelivery, setEditingDelivery] = useState(false);
   const [proposalNote, setProposalNote] = useState("");
+  const [proposalTried, setProposalTried] = useState(false); // field messages appear after the first Send
   const [draftOptions, setDraftOptions] = useState<DraftOption[]>([{ name: "", description: "", price: "", imageUrl: "" }]);
 
   const base = `/tenants/${tenantId}/gift-requests/${requestId}`;
@@ -130,21 +144,29 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
     event.preventDefault();
     if (!dialog) return;
     setDialogError(null);
+    if (dialog.kind === "step") return void act(() => mutateModule("post", `/admin/gift-requests/${requestId}/${dialog.action}`, {}), STEP_LOOK[dialog.action].done, () => setDialog(null));
     if (dialog.kind === "cancel") return void act(() => mutateModule("post", `${base}/cancel`, { note: dialogNote.trim() || undefined }), "Request cancelled.", () => setDialog(null));
     if (dialog.kind === "note") {
       if (!dialogNote.trim()) { setDialogError(dialog.action === "reject" ? "Please give a reason." : "Tell the client what you need."); return; }
       return void act(() => mutateModule("post", `/admin/gift-requests/${requestId}/${dialog.action}`, { note: dialogNote.trim() }), dialog.action === "reject" ? "Request declined and closed." : "Sent to the client.", () => setDialog(null));
     }
-    const cleaned = draftOptions.filter((option) => option.name.trim() || option.price);
-    if (!cleaned.length || cleaned.some((option) => !option.name.trim() || !(Number(option.price) >= 0) || option.price === "")) { setDialogError("Each option needs a name and a price."); return; }
+    setProposalTried(true);
+    const cleaned = draftOptions.filter(startedOption);
+    if (!cleaned.length || cleaned.some((option) => nameProblem(option) || priceProblem(option))) {
+      const form = event.currentTarget as HTMLFormElement;
+      setTimeout(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()); // bring the first one into view
+      return;
+    }
     void act(() => mutateModule("put", `/admin/gift-requests/${requestId}/proposal`, { options: cleaned.map((option) => ({ name: option.name.trim(), description: option.description.trim() || undefined, price: Number(option.price), imageUrl: option.imageUrl || undefined })), note: proposalNote.trim() || undefined }), "Proposal sent to the client.", () => setDialog(null));
   };
-  const open = (next: Dialog) => { setDialog(next); setDialogNote(""); setDialogError(null); if (next?.kind === "proposal") { setProposalNote(request.proposal?.note ?? ""); setDraftOptions(options.length ? options.map((option) => ({ name: option.name, description: option.description ?? "", price: String(option.price), imageUrl: option.imageUrl ?? "" })) : [{ name: "", description: "", price: "", imageUrl: "" }]); } };
+  const open = (next: Dialog) => { setDialog(next); setDialogNote(""); setDialogError(null); setProposalTried(false); if (next?.kind === "proposal") { setProposalNote(request.proposal?.note ?? ""); setDraftOptions(options.length ? options.map((option) => ({ name: option.name, description: option.description ?? "", price: String(option.price), imageUrl: option.imageUrl ?? "" })) : [{ name: "", description: "", price: "", imageUrl: "" }]); } };
   const openReference = async () => {
     try { const link = await getModuleRecords(`${base}/reference`, {}) as { url: string }; window.open(link.url, "_blank", "noopener"); }
     catch (err) { toast.error(getApiErrorMessage(err)); }
   };
   const canEditDelivery = DELIVERY_EDITABLE.includes(status);
+  // Every popup but the proposal form is small, with the stage's icon on top.
+  const look = !dialog || dialog.kind === "proposal" ? null : dialog.kind === "step" ? STEP_LOOK[dialog.action] : dialog.kind === "note" && dialog.action === "request-info" ? INFO_LOOK : STOP_LOOK;
   const hasPreferences = !!(request.relationship || request.relationshipContext || request.giftStyle || request.giftPurpose || request.interests?.length);
   const creditsCard = chosenCredits !== null && available !== null ? available - chosenCredits : null;
 
@@ -213,10 +235,10 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
           </>}
         </Card>}
 
-        {!isClient && <StaffActions status={status} busy={busy} onStart={() => void act(() => mutateModule("post", `/admin/gift-requests/${requestId}/start-review`, {}), "Review started.")} onMove={(path, message) => void act(() => mutateModule("post", `/admin/gift-requests/${requestId}/${path}`, {}), message)} onOpen={open} />}
+        {!isClient && <StaffActions status={status} busy={busy} onOpen={open} />}
 
         <Card className="space-y-5 p-4 sm:space-y-6 sm:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="mr-auto text-lg font-semibold text-ink">Request brief</h3>{(isClient ? status === "DRAFT" || status === "NEEDS_INFO" : superAdmin && status === "DRAFT") && <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil size={14} /> Edit</Button>}{canEditDelivery && <Button size="sm" variant="secondary" onClick={() => setEditingDelivery(true)}><Pencil size={14} /> Edit delivery details</Button>}</div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="mr-auto text-lg font-semibold text-ink">Request brief</h3>{canEditDelivery && <Button size="sm" variant="secondary" onClick={() => setEditingDelivery(true)}><Pencil size={14} /> Edit delivery details</Button>}</div>
           <dl className="grid gap-x-8 gap-y-5 text-sm sm:grid-cols-3">
             <Brief label="Request ID" value={request.requestCode} /><Brief label="Recipient" value={request.recipientName} /><Brief label={request.eventId ? "Event" : "Occasion"} value={request.occasionName ?? (request.eventName ? `${request.eventName}${request.eventDate ? ` · ${shortDay(request.eventDate)}` : ""}` : null)} />
             <Brief label="Required delivery date" value={request.deliveryDate ? day(request.deliveryDate) : null} /><Brief label="Budget" value={`${budgetLabel(request)}${request.requestedCredits ? ` · ${num(request.requestedCredits)} credits` : ""}`} /><Brief label="Initiated by" value={request.initiatedVia ? labelFrom(INITIATED_VIA, request.initiatedVia) : null} />
@@ -273,34 +295,59 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
     {editing && <GiftRequestWizard requestId={requestId} forTenant={ownerOf(requestId)} onClose={() => setEditing(false)} onChanged={() => void load()} />}
     {editingDelivery && <DeliveryDialog path={base} request={request} onClose={() => setEditingDelivery(false)} onSaved={() => void load()} />}
 
-    <Sheet open={!!dialog} locked={busy} labelledBy="gr-dialog-title" className={dialog?.kind === "proposal" ? "max-w-2xl" : "max-w-md"} onClose={() => setDialog(null)}>
+    <Sheet open={!!dialog} locked={busy} labelledBy="gr-dialog-title" className={dialog?.kind === "proposal" ? "max-w-2xl" : "max-w-[22rem]"} onClose={() => setDialog(null)}>
       {dialog && <form noValidate onSubmit={submitDialog} className="space-y-5">
-        <h2 id="gr-dialog-title" className="text-2xl font-semibold text-ink">{dialog.kind === "cancel" ? "Cancel this request?" : dialog.kind === "proposal" ? "Share a proposal" : dialog.action === "reject" ? "Reject request" : "Ask the client for information"}</h2>
-        {dialog.kind === "proposal" ? <>
+        {look && <span aria-hidden className={cn("mx-auto flex h-16 w-16 items-center justify-center rounded-full ring-8", look.tint)}><look.Icon size={28} /></span>}
+        <div className={look ? "space-y-1.5 text-center" : undefined}>
+          <h2 id="gr-dialog-title" className={look ? "text-lg font-semibold tracking-tight text-ink" : "text-2xl font-semibold text-ink"}>{dialog.kind === "step" ? STEP_LOOK[dialog.action].title : dialog.kind === "cancel" ? "Cancel this request?" : dialog.kind === "proposal" ? "Share a proposal" : dialog.action === "reject" ? "Reject request" : "Ask the client for information"}</h2>
+          {dialog.kind === "step" && <>
+            <p className="text-balance text-sm text-muted">{STEP_LOOK[dialog.action].text}</p>
+            <p className="flex items-center justify-center gap-2 pt-1 text-xs text-muted">New status <StatusChip status={STEP_LOOK[dialog.action].to} /></p>
+          </>}
+          {(dialog.kind === "cancel" || dialog.kind === "note") && <p className="text-balance text-sm text-muted">{dialog.kind === "cancel" ? "TOFAA will stop working on this request." : dialog.action === "reject" ? "We will not go ahead with this request. The client will see your reason." : "The client will see your message and can update the request."}</p>}
+        </div>
+        {dialog.kind === "step" ? null : dialog.kind === "proposal" ? <>
           <label className="block space-y-1.5 text-sm font-medium text-ink">Note to the client <span className="font-normal text-muted">(optional)</span><textarea value={proposalNote} onChange={(event) => setProposalNote(event.target.value)} rows={2} maxLength={2000} className={inputClass} /></label>
           <div className="space-y-3">
-            {draftOptions.map((option, index) => <div key={index} className="space-y-2 rounded-xl border border-line p-3">
+            {draftOptions.map((option, index) => {
+              // With nothing filled in anywhere, the first option is the one to complete.
+              const check = proposalTried && (startedOption(option) || (index === 0 && !draftOptions.some(startedOption)));
+              const nameError = check ? nameProblem(option) : "";
+              const priceError = check ? priceProblem(option) : "";
+              const set = (patch: Partial<DraftOption>) => setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, ...patch } : item)));
+              return <div key={index} className="space-y-3 rounded-xl border border-line p-3">
               <div className="flex items-center justify-between"><span className="text-xs font-semibold tracking-wide text-muted">OPTION {String.fromCharCode(65 + index)}</span>{draftOptions.length > 1 && <button type="button" aria-label="Remove option" onClick={() => setDraftOptions((current) => current.filter((_, i) => i !== index))} className="text-muted hover:text-rose-700"><Trash2 size={15} /></button>}</div>
               <ImageUpload shape="square" size="h-16 w-20 text-base" name={option.name || "Gift"} src={option.imageUrl || null} label={`Photo for option ${String.fromCharCode(65 + index)}`}
                 onUpload={async (file) => { const saved = await sendImage<{ url: string }>("post", `/admin/gift-requests/${requestId}/proposal-image`, file); setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, imageUrl: saved.url } : item))); }}
                 onRemove={async () => setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, imageUrl: "" } : item)))} />
-              <input value={option.name} onChange={(event) => setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, name: event.target.value } : item)))} placeholder="Enter gift name" maxLength={180} className={inputClass} />
-              <textarea value={option.description} onChange={(event) => setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, description: event.target.value } : item)))} placeholder="Enter description" rows={2} maxLength={1000} className={inputClass} />
-              <input type="number" min={0} step="any" value={option.price} onChange={(event) => setDraftOptions((current) => current.map((item, i) => (i === index ? { ...item, price: event.target.value } : item)))} placeholder="Enter price per recipient (₹)" className={inputClass} />
-            </div>)}
+              <label className="block space-y-1.5 text-sm font-medium text-ink"><span>Gift name<RequiredMark /></span>
+                <input required value={option.name} onChange={(event) => set({ name: event.target.value })} placeholder="Enter gift name" maxLength={180} aria-invalid={!!nameError} className={cn(inputClass, "font-normal", nameError && "!border-rose-400")} />
+                {nameError && <span role="alert" className="block text-xs font-normal text-rose-600">{nameError}</span>}</label>
+              <label className="block space-y-1.5 text-sm font-medium text-ink"><span>Description <span className="font-normal text-muted">(optional)</span></span>
+                <textarea value={option.description} onChange={(event) => set({ description: event.target.value })} placeholder="Enter description" rows={2} maxLength={1000} className={cn(inputClass, "font-normal")} /></label>
+              <label className="block space-y-1.5 text-sm font-medium text-ink"><span>Price per recipient (₹)<RequiredMark /></span>
+                <input required type="number" min={0} step="any" value={option.price} onChange={(event) => set({ price: event.target.value })} placeholder="Enter price per recipient" aria-invalid={!!priceError} className={cn(inputClass, "font-normal", priceError && "!border-rose-400")} />
+                {priceError && <span role="alert" className="block text-xs font-normal text-rose-600">{priceError}</span>}</label>
+            </div>;
+            })}
             {draftOptions.length < 5 && <Button type="button" variant="secondary" size="sm" onClick={() => setDraftOptions((current) => [...current, { name: "", description: "", price: "", imageUrl: "" }])}><Plus size={15} /> Add option</Button>}
           </div>
         </> : <label className="block space-y-1.5 text-sm font-medium text-ink">{dialog.kind === "cancel" ? <>Reason <span className="font-normal text-muted">(optional)</span></> : dialog.action === "reject" ? "Reason" : "What do you need from them?"}
           <textarea value={dialogNote} onChange={(event) => { setDialogNote(event.target.value); setDialogError(null); }} rows={3} maxLength={2000} autoFocus className={inputClass} /></label>}
         {dialogError && <p role="alert" className="text-sm text-rose-600">{dialogError}</p>}
-        <div className="flex flex-col-reverse gap-3 border-t border-line/70 pt-5 sm:flex-row sm:justify-end">
+        <div className={look ? "grid grid-cols-2 gap-2.5 [&>button]:min-h-11 [&>button]:w-full" : "flex flex-col-reverse gap-3 border-t border-line/70 pt-5 sm:flex-row sm:justify-end"}>
           <Button type="button" variant="secondary" disabled={busy} onClick={() => setDialog(null)}>{dialog.kind === "cancel" ? "Keep request" : "Close"}</Button>
-          <Button type="submit" variant={dialog.kind === "cancel" || (dialog.kind === "note" && dialog.action === "reject") ? "danger" : "primary"} disabled={busy}>{busy ? "Working…" : dialog.kind === "cancel" ? "Yes, cancel" : dialog.kind === "proposal" ? "Send proposal" : dialog.action === "reject" ? "Reject" : "Send"}</Button>
+          <Button type="submit" variant={dialog.kind === "cancel" || (dialog.kind === "note" && dialog.action === "reject") ? "danger" : "primary"} disabled={busy}>{busy ? "Working…" : dialog.kind === "step" ? "Yes, confirm" : dialog.kind === "cancel" ? "Yes, cancel" : dialog.kind === "proposal" ? "Send proposal" : dialog.action === "reject" ? "Reject" : "Send"}</Button>
         </div>
       </form>}
     </Sheet>
   </div>;
 }
+
+// An option the person has started; an untouched extra one is left out.
+const startedOption = (o: DraftOption) => !!(o.name.trim() || o.price || o.description.trim() || o.imageUrl);
+const nameProblem = (o: DraftOption) => (o.name.trim() ? "" : "Enter the gift name.");
+const priceProblem = (o: DraftOption) => (o.price === "" ? "Enter the price per recipient." : Number(o.price) >= 0 ? "" : "Enter a valid price.");
 
 function Brief({ label, value }: { label: string; value?: string | null }) {
   if (!value) return null;
@@ -330,16 +377,16 @@ function StatusCard({ request, isClient, canFinish, busy, onSubmit, onEdit }: { 
   </Card>;
 }
 
-function StaffActions({ status, busy, onStart, onMove, onOpen }: { status: GiftStatus; busy: boolean; onStart: () => void; onMove: (path: string, message: string) => void; onOpen: (dialog: Dialog) => void }) {
+function StaffActions({ status, busy, onOpen }: { status: GiftStatus; busy: boolean; onOpen: (dialog: Dialog) => void }) {
   const canReject = status === "IN_REVIEW" || status === "NEEDS_INFO";
   if (!(status === "SUBMITTED" || status === "IN_REVIEW" || status === "PROPOSAL_READY" || status === "CONFIRMED" || status === "IN_PROGRESS" || status === "DISPATCHED" || canReject)) return null;
   return <Card className="flex flex-wrap items-center justify-between gap-3 border-brand/30 bg-brand-soft/40 p-5">
     <div><h3 className="font-semibold text-ink">Team actions</h3><p className="text-sm text-muted">Move this request along.</p></div>
     <div className="flex flex-wrap gap-2">
-      {status === "SUBMITTED" && <Button disabled={busy} onClick={onStart}>Start review</Button>}
-      {status === "CONFIRMED" && <Button disabled={busy} onClick={() => onMove("start-fulfilment", "Marked in progress.")}>Start preparing</Button>}
-      {status === "IN_PROGRESS" && <Button disabled={busy} onClick={() => onMove("dispatch", "Marked as dispatched.")}>Mark dispatched</Button>}
-      {status === "DISPATCHED" && <Button disabled={busy} onClick={() => onMove("deliver", "Marked as delivered.")}>Mark delivered</Button>}
+      {status === "SUBMITTED" && <Button disabled={busy} onClick={() => onOpen({ kind: "step", action: "start-review" })}>Start review</Button>}
+      {status === "CONFIRMED" && <Button disabled={busy} onClick={() => onOpen({ kind: "step", action: "start-fulfilment" })}>Start preparing</Button>}
+      {status === "IN_PROGRESS" && <Button disabled={busy} onClick={() => onOpen({ kind: "step", action: "dispatch" })}>Mark dispatched</Button>}
+      {status === "DISPATCHED" && <Button disabled={busy} onClick={() => onOpen({ kind: "step", action: "deliver" })}>Mark delivered</Button>}
       {status === "IN_REVIEW" && <Button onClick={() => onOpen({ kind: "proposal" })}>Share proposal</Button>}
       {(status === "SUBMITTED" || status === "IN_REVIEW" || status === "PROPOSAL_READY") && <Button variant="secondary" onClick={() => onOpen({ kind: "note", action: "request-info" })}>Ask for info</Button>}
       {canReject && <Button variant="secondary" className="text-rose-700" onClick={() => onOpen({ kind: "note", action: "reject" })}>Decline</Button>}

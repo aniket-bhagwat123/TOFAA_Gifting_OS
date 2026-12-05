@@ -3,7 +3,8 @@
 import { useClientFirst } from "@/components/layout/client-chooser";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, ArrowUpDown, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Info, List as ListIcon, MoreVertical, Plus, Search, X } from "lucide-react";
+import { ArrowRight, ArrowUpDown, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, List as ListIcon, MoreVertical, Plus, Search, X } from "lucide-react";
+import { Pagination } from "@/components/ui/pagination";
 import { control, iconButton, table } from "@/components/ui/table-styles";
 import { Tab as TabItem, TabBar } from "@/components/ui/tab-bar";
 import { SearchInput } from "@/components/ui/search-input";
@@ -23,7 +24,7 @@ import type { UpcomingEvent } from "../shared";
 import { AddOccasionPanel } from "./add-occasion-panel";
 import { CalendarView } from "./calendar-view";
 import { OccasionDetails } from "./occasion-details";
-import { StatusPill, Subject } from "./parts";
+import { OccasionCard, StatusPill, Subject } from "./parts";
 import { useOverview } from "./use-overview";
 import { KIND_META, RANGES, SORTS, TABS, actionFor, countdownText, isoOf, type ActionKind, type OverviewItem, type Sort, type Tab } from "./types";
 import { DidYouMean, listNames } from "@/components/ui/did-you-mean";
@@ -191,11 +192,11 @@ export function OccasionsBoard() {
     ]} />
 
     {view === "list" && range === "custom" && !customReady && !customOpen && <p className="text-sm text-muted">Pick a start and end date to see occasions.</p>}
-    {view === "calendar" && <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4 text-sm text-slate-700"><span className="flex items-center gap-2"><span className="h-3 w-3 rounded-full bg-emerald-500" />Recipient</span><span className="flex items-center gap-2"><span className="h-3 w-3 rounded-full bg-violet-400" />Company Event</span></div>
-        <div className="flex items-center gap-3 text-sm font-semibold text-ink">
+    {view === "calendar" && <div className="flex flex-wrap items-center justify-between gap-3 max-md:flex-nowrap max-md:gap-2">
+        <div className="flex min-w-0 items-center gap-4 text-sm text-slate-700 max-md:flex-col max-md:items-start max-md:gap-0.5 max-md:text-xs max-md:[&>span]:whitespace-nowrap max-md:[&>span]:gap-1.5 max-md:[&>span>span]:h-2.5 max-md:[&>span>span]:w-2.5"><span className="flex items-center gap-2"><span className="h-3 w-3 rounded-full bg-emerald-500" />Recipient</span><span className="flex items-center gap-2"><span className="h-3 w-3 rounded-full bg-violet-400" />Company Event</span></div>
+        <div className="flex shrink-0 items-center gap-3 text-sm font-semibold text-ink max-md:gap-1">
           <button type="button" aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="press flex h-9 w-9 items-center justify-center rounded-full border border-line bg-white"><ChevronLeft size={16} /></button>
-          <span className="min-w-36 text-center">{month.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</span>
+          <span className="min-w-36 whitespace-nowrap text-center max-md:min-w-[5.5rem]"><span className="md:hidden">{month.toLocaleDateString("en-GB", { month: "short", year: "numeric" })}</span><span className="max-md:hidden">{month.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</span></span>
           <button type="button" aria-label="Next month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="press flex h-9 w-9 items-center justify-center rounded-full border border-line bg-white"><ChevronRight size={16} /></button>
         </div>
     </div>}
@@ -226,7 +227,11 @@ export function OccasionsBoard() {
         <Card className="overflow-hidden">
           {loading && !data ? <CardsMessage><Spinner /></CardsMessage>
             : !data?.items.length ? <CardsMessage><CalendarDays size={28} className="text-slate-400" /><p className="mt-3 text-base font-semibold text-ink">{q || tab !== "ALL" ? "Nothing matches" : "No occasions in this range"}</p><p className="mt-1 text-sm text-muted">{q || tab !== "ALL" ? "Try another search or filter." : "Add an occasion, or choose a longer range."}</p></CardsMessage>
-            : <CardList label="Occasions" className={cn(loading && "opacity-60")}>
+            : <>
+            <ul aria-label="Occasions" className={cn("space-y-2 p-3 md:hidden", loading && "opacity-60")}>
+              {data.items.map((item) => <OccasionCard key={item.key} item={item} canPlan={canPlan} onOpen={() => setSelected(item)} onAct={() => act(item)} />)}
+            </ul>
+            <CardList label="Occasions" className={cn("max-md:hidden", loading && "opacity-60")}>
               {data.items.map((item) => {
                 const action = actionFor(item);
                 const { icon: KindIcon } = KIND_META[item.kind];
@@ -241,7 +246,8 @@ export function OccasionsBoard() {
                   <p className="flex items-center justify-between gap-3"><span className="flex min-w-0 items-center gap-1.5 text-ink"><KindIcon size={15} aria-hidden className="shrink-0 text-brand" /><span className="truncate">{item.label}</span></span><span className="shrink-0 text-xs tabular-nums text-muted">{day(item.date)}</span></p>
                 </RecordCard>;
               })}
-            </CardList>}
+            </CardList>
+            </>}
           <HoverScrollX wrapperClassName="max-lg:hidden">
             <table className={cn(table.root, "min-w-[48rem] md:min-w-[56rem]")}>
               <thead className={table.head}><tr className={table.headRow}>{["Recipient / Event", "Occasion", "Date & Countdown", "Status", "Budget", "Action"].map((heading) => <th key={heading} scope="col" className={table.th}>{heading}</th>)}</tr></thead>
@@ -267,14 +273,7 @@ export function OccasionsBoard() {
               </tbody>
             </table>
           </HoverScrollX>
-          <div className={cn(table.footer, "text-sm text-muted")}>
-            <p className="flex items-center gap-2"><Info size={16} aria-hidden />{total ? `Showing ${(page - 1) * PAGE_SIZE + 1} – ${Math.min(page * PAGE_SIZE, total)} of ${total} occasions` : "No occasions to show"}</p>
-            {pages > 1 && <nav aria-label="Pages" className="flex items-center gap-1.5">
-              <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)} className="press flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white disabled:opacity-40"><ChevronLeft size={16} /></button>
-              {Array.from({ length: pages }, (_, i) => i + 1).filter((n) => n === 1 || n === pages || Math.abs(n - page) <= 1).map((n, i, list) => <span key={n} className="flex items-center gap-1.5">{i > 0 && n - list[i - 1] > 1 && <span aria-hidden>…</span>}<button type="button" aria-current={n === page ? "page" : undefined} onClick={() => setPage(n)} className={cn("press h-9 min-w-9 rounded-lg px-2 text-sm font-semibold tabular-nums", n === page ? "bg-brand text-white" : "border border-line bg-white text-slate-700")}>{n}</button></span>)}
-              <button type="button" aria-label="Next page" disabled={page >= pages} onClick={() => setPage(page + 1)} className="press flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white disabled:opacity-40"><ChevronRight size={16} /></button>
-            </nav>}
-          </div>
+          <Pagination className="border-t border-line/70 px-4 py-3 sm:px-5" page={page} pages={pages} onPage={setPage} total={total} pageSize={PAGE_SIZE} noun="occasion" />
         </Card>
       </>}
 

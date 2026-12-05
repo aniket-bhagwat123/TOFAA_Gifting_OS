@@ -267,7 +267,6 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
       if (!form.budget.trim()) next.budget = "Enter a budget.";
       else if (budget === "invalid") next.budget = "Enter an amount like 50,000 or a range like 3,00,000 – 5,00,000.";
     }
-    if (target === 1 && !form.relationship) next.relationship = "Please choose your relationship with the recipient.";
     setErrors((current) => ({ ...current, ...next }));
     return Object.keys(next).length === 0;
   };
@@ -425,7 +424,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
                     const input = event.target;
                     const raw = input.value;
                     const caret = input.selectionStart ?? raw.length;
-                    const charsBefore = raw.slice(0, caret).replace(/[₹,]/g, "").length;
+                    const charsBefore = raw.slice(0, caret).replace(/[^\d.–—-]/g, "").length;
                     const formatted = formatBudgetInput(raw);
                     setForm({ budget: formatted });
                     clear("budget");
@@ -457,7 +456,7 @@ export function GiftRequestWizard({ requestId, forTenant, onClose, onChanged }: 
           <div className="space-y-5">
             <Section icon={<Heart size={24} />} title="Relationship">
               <div className="max-w-md">
-                <Label id="gr-relationship" required>Relationship with recipient</Label>
+                <Label id="gr-relationship" optional>Relationship with recipient</Label>
                 <div className="relative">
                   <select id="gr-relationship" value={form.relationship} onChange={(event) => { setForm({ relationship: event.target.value }); clear("relationship"); }} aria-invalid={!!errors.relationship} aria-describedby={errors.relationship ? "gr-relationship-error" : undefined} className={cn(control, "appearance-none pr-10", !form.relationship && "text-slate-400", errors.relationship ? "border-rose-400" : "border-line")}>
                     <option value="">Select relationship</option>

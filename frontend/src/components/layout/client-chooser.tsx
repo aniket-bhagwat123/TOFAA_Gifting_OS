@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { useAppSelector } from "@/store/hooks";
@@ -32,6 +32,13 @@ function ClientDialog({ clients, onPick, onCancel }: { clients: ClientOption[]; 
   </div>, document.body);
 }
 
+// The client picked for the form on screen, so a form's own header can name it on phones.
+let chosenName: string | null = null;
+const listeners = new Set<() => void>();
+const setChosenName = (name: string | null) => { chosenName = name; listeners.forEach((listener) => listener()); };
+const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+export const useChosenClientName = () => useSyncExternalStore(subscribe, () => chosenName, () => null);
+
 const useClientList = () => useAppSelector((state) => (state.modules.byKey.tenantOptions?.data as { items?: ClientOption[] } | undefined)?.items) ?? [];
 
 /**
@@ -47,9 +54,15 @@ export function useClientFirst({ active, fixed, onCancel }: { active: boolean; f
   const known = fixed && fixed !== ALL_CLIENTS ? fixed : null;
   const tenantId = all && active ? known ?? chosen ?? undefined : undefined;
   const name = !known && chosen ? clients.find((client) => client.id === chosen)?.name : undefined;
+  const shownName = all && active ? name : undefined;
+  useEffect(() => {
+    if (!shownName) return;
+    setChosenName(shownName);
+    return () => setChosenName(null);
+  }, [shownName]);
   const dialog = !all || !active ? null
     : !tenantId ? <ClientDialog clients={clients} onPick={setChosen} onCancel={onCancel} />
-      : name ? createPortal(<p role="status" className="pointer-events-none fixed left-1/2 top-3 z-[95] -translate-x-1/2 whitespace-nowrap rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-white shadow-lg">Client: {name}</p>, document.body)
+      : name ? createPortal(<p role="status" className="pointer-events-none fixed left-1/2 top-3 z-[95] -translate-x-1/2 whitespace-nowrap rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-white shadow-lg max-sm:[body:has([data-client-in-panel])_&]:hidden">Client: {name}</p>, document.body)
         : null;
   return { ready: !all || !!tenantId, tenantId, dialog };
 }

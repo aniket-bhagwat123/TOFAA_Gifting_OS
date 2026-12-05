@@ -60,12 +60,17 @@ FULFILMENT_STATUSES = ["CONFIRMED", "IN_PROGRESS", "DISPATCHED"]
 # Delivery date and address can still change after submitting, until the request is confirmed. The same for everyone.
 DELIVERY_EDITABLE = ("SUBMITTED", "IN_REVIEW", "NEEDS_INFO", "PROPOSAL_READY")
 STAFF_ACTIONS = {"start_review", "request_info", "publish_proposal", "reject", "start_fulfilment", "dispatch", "deliver"}
+# A person's saved relationship, in the words the request form uses. Others are shown as written ("Advisor", "Client"...).
+RELATIONSHIP_LABELS = {
+    "PARTNER": "Business Partner", "VENDOR": "Vendor / Supplier",
+    "SPOUSE": "Family", "CHILD": "Family", "PARENT": "Family", "SIBLING": "Family",
+}
+
 SUBMIT_LABELS = {
     "recipient_id": "who the gift is for",
     "occasion": "an occasion or event",
     "delivery_date": "the required delivery date",
     "budget": "a gift budget",
-    "relationship": "the relationship with the recipient",
 }
 
 
@@ -226,8 +231,9 @@ class GiftRequestService:
         address = (payload.delivery_address or "").strip() or None
         time_text = self._delivery_note(payload.delivery_time, payload.poc_name, payload.poc_mobile)  # shown to TOFAA with the request
         own_notes = self._contact_notes(payload)
+        relationships = self._relationships(tenant_id, sorted(recipient_ids), payload.relationship)
         if self._is_organization(tenant_id):
-            return self._send_gifts_without_credits(tenant_id, source_type, source_id, sorted(recipient_ids), rupees, title, payload.note, delivery_date, actor, address, time_text, own_notes)
+            return self._send_gifts_without_credits(tenant_id, source_type, source_id, sorted(recipient_ids), rupees, title, payload.note, delivery_date, actor, address, time_text, own_notes, relationships)
         credits = credits_for(rupees)
 
         result = self._rpc("send_gifts", {
@@ -244,7 +250,7 @@ class GiftRequestService:
         }) or {}
         created = result.get("created") or []
         skipped = [str(item) for item in result.get("skipped") or []]
-        self._apply_delivery_details(tenant_id, created, address, time_text, own_notes)
+        self._apply_delivery_details(tenant_id, created, address, time_text, own_notes, relationships)
         return SendGiftsResult(
             created_count=len(created),
             skipped_count=len(skipped),
@@ -253,6 +259,16 @@ class GiftRequestService:
             credits_per_recipient=credits,
             total_credits=credits * len(created),
         )
+
+    def _relationships(self, tenant_id: str, recipient_ids: list[str], chosen: str | None) -> dict[str, str]:
+        """The relationship for each request: the one chosen when sending, else the person's saved one, else none."""
+        if chosen and chosen.strip():
+            return {recipient_id: chosen.strip() for recipient_id in recipient_ids}
+        rows = self.database.table("recipients").select("id,relationship").eq("tenant_id", tenant_id).in_("id", recipient_ids).execute().data or []
+        return {
+            str(row["id"]): RELATIONSHIP_LABELS.get(row["relationship"], row["relationship"].replace("_", " ").title())
+            for row in rows if row.get("relationship")
+        }
 
     @staticmethod
     def _delivery_note(time_value: str | None, poc_name: str | None, poc_mobile: str | None) -> str | None:
@@ -296,7 +312,7 @@ class GiftRequestService:
 
     def _apply_delivery_details(
         self, tenant_id: str, created: list[dict[str, Any]], address: str | None, time_text: str | None,
-        own_notes: dict[str, str] | None = None,
+        own_notes: dict[str, str] | None = None, relationships: dict[str, str] | None = None,
     ) -> None:
         """Record where and when each newly created request should be delivered (the credit flow creates them without it)."""
         if not created:
@@ -310,6 +326,9 @@ class GiftRequestService:
             note = (own_notes or {}).get(str(row["recipientId"]), time_text)
             if note:
                 values["special_instructions"] = note
+            relationship = (relationships or {}).get(str(row["recipientId"]))
+            if relationship:
+                values["relationship"] = relationship
             if values:
                 self.database.table("gift_requests").update(values).eq("tenant_id", tenant_id).eq("id", row["id"]).execute()
 
@@ -322,6 +341,7 @@ class GiftRequestService:
         self, tenant_id: str, source_type: str, source_id: str, recipient_ids: list[str], rupees: Any,
         title: str, note: str | None, delivery_date: Any, actor: UserProfileResponse,
         address: str | None = None, time_text: str | None = None, own_notes: dict[str, str] | None = None,
+        relationships: dict[str, str] | None = None,
     ) -> SendGiftsResult:
         """The organisation version of send_gifts: one submitted request per person with a rupee budget, no credit checks."""
         db = self.database
@@ -345,6 +365,7 @@ class GiftRequestService:
                 "requested_budget": float(rupees), "delivery_date": str(delivery_date), "status": "SUBMITTED",
                 "delivery_address": address or saved.get(p["id"]),
                 "special_instructions": (own_notes or {}).get(str(p["id"]), time_text),
+                "relationship": (relationships or {}).get(str(p["id"])),
             } for p in todo]).execute().data or []
         return SendGiftsResult(
             created_count=len(created), skipped_count=len(taken), request_ids=[row["id"] for row in created],
@@ -691,8 +712,6 @@ class GiftRequestService:
             raise HTTPException(status_code=422, detail="The delivery date is in the past. Pick a new date before submitting.")
         if not (row.get("budget_max") or row.get("requested_budget")):
             missing.append("budget")
-        if not row.get("relationship"):
-            missing.append("relationship")
         if missing:
             raise HTTPException(
                 status_code=422,
@@ -849,8 +868,9 @@ class GiftRequestService:
         return ProposalImageRead(url=url)
 
     def _page(self, query: Any, page: int, limit: int) -> GiftRequestPage:
+        # Latest activity first: a request moves to the top when it is created or changed.
         result = (
-            query.order("created_at", desc=True)
+            query.order("updated_at", desc=True)
             .order("id", desc=True)
             .range((page - 1) * limit, page * limit - 1)
             .execute()

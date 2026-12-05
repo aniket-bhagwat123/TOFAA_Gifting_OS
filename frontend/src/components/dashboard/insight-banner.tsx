@@ -12,7 +12,7 @@ const START = { index: 0, from: -1, step: 1 };
 
 /**
  * The dashboard banner strip: up to three pictures managed in TOFAA CRM, for every client or for this one, sliding every
- * 2.5 seconds. Each has a wide 2156 × 198 picture and may have a phone (1080 × 540) and a tablet (1536 × 512) one.
+ * 2.5 seconds. Each has a wide 2156 × 198 picture and may have a phone (1080 × 216) and a tablet (1536 × 512) one.
  * The picture is always shown whole and scales with the screen.
  * Loaded once each time the page opens. Nothing is cached on the way, so the list always matches the CRM at that moment:
  * a banner uploaded there shows on the next page change, one deleted there is gone on the next page change.
@@ -67,7 +67,7 @@ export function InsightBanner({ tenantId }: { tenantId?: string | null }) {
     onFocus={(event) => setFocused(event.target.matches(":focus-visible"))}
     onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
     <div className="relative">
-      <div className={cn("relative aspect-[2156/198] w-full touch-pan-y overflow-hidden rounded-md sm:rounded-xl", hasMobile ? "max-sm:aspect-[2/1]" : hasTablet && "max-sm:aspect-[3/1]", hasTablet && "sm:max-lg:aspect-[3/1]")}
+      <div className={cn("relative aspect-[2156/198] w-full touch-pan-y overflow-hidden rounded-md sm:rounded-xl", hasMobile ? "max-sm:aspect-[5/1]" : hasTablet && "max-sm:aspect-[3/1]", hasTablet && "sm:max-lg:aspect-[3/1]")}
         onTouchStart={(event) => { touchX.current = event.touches[0].clientX; setTouching(true); }}
         onTouchCancel={() => { touchX.current = null; setTouching(false); }}
         onTouchEnd={(event) => {

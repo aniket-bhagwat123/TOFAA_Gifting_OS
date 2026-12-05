@@ -4,7 +4,7 @@ import { useClientFirst } from "@/components/layout/client-chooser";
 import { ownerOf } from "@/services/all-clients";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Archive, ArchiveRestore, Building2, Check, ChevronLeft, ChevronRight, Download, Gift, LogIn, Plus, Search, Trash2, Upload, UserPlus, Users, X, CalendarClock, MapPin, Heart } from "lucide-react";
+import { Archive, ArchiveRestore, Building2, Check, Download, Gift, LogIn, Plus, Search, Trash2, Upload, UserPlus, Users, X, CalendarClock, MapPin, Heart } from "lucide-react";
 import { toast } from "sonner";
 import { useAppSelector } from "@/store/hooks";
 import { SendGiftDialog, type SendGiftTarget } from "./send-gift-dialog";
@@ -16,7 +16,8 @@ import { DeleteDialog } from "@/components/ui/delete-dialog";
 import { Button } from "@/components/ui/button";
 import { FilterMenu } from "@/components/ui/filter-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { control, pageButton, table } from "@/components/ui/table-styles";
+import { control, table } from "@/components/ui/table-styles";
+import { Pagination } from "@/components/ui/pagination";
 import { cn } from "@/lib/utils";
 import { RecipientDialog, type RecipientRow, type RecipientTarget } from "./recipient-dialog";
 import { GroupSheet, type RecipientGroup } from "./group-sheet";
@@ -242,8 +243,6 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
     ? setSendTarget({ title: String(row.name ?? "Recipient"), wholeGroup: false, people: [{ id: String(row.id), name: String(row.name ?? "Recipient") }] })
     : router.push(`/requests?new=1&recipientId=${row.id}`);
   const pages = Math.max(1, Math.ceil(total / pageSize));
-  const from = total ? (page - 1) * pageSize + 1 : 0;
-  const pageNumbers = Array.from({ length: pages }, (_, i) => i + 1).filter((n) => n === 1 || n === pages || Math.abs(n - page) <= 1);
   const archivedView = filters.status === "ARCHIVED";
   const selectedCount = selected.size;
   const pill = "press inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-white px-2.5 text-xs font-medium text-ink hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
@@ -350,24 +349,8 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
             onOpen={(row) => setEditTarget(row as DirectoryRow)} onGift={giftFor} onArchive={(row) => void setArchived([row], !archivedView)} onDelete={(row) => setConfirm([row])} onAdd={() => setCreateOpen(true)} onImport={() => setImportOpen(true)} />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-1">
-          <p className="text-xs tabular-nums text-muted" aria-live="polite">{loading ? "Loading…" : rows.length ? `Showing ${from} – ${from + rows.length - 1} of ${total} recipient${total === 1 ? "" : "s"}` : "Showing 0 recipients"}</p>
-          <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-muted">Rows per page
-            <select aria-label="Rows per page" value={pageSize} onChange={(event) => changePageSize(Number(event.target.value))} className="h-8 rounded-md border border-line bg-white px-2 text-xs font-medium text-ink outline-none focus:border-brand">
-              {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
-            </select>
-          </label>
-          {pages > 1 && <nav aria-label="Pagination" className="flex items-center gap-1.5">
-            <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)} className={cn(pageButton, "border border-line bg-white disabled:opacity-40")}><ChevronLeft size={16} /></button>
-            {pageNumbers.map((n, i) => <span key={n} className="flex items-center gap-1.5">
-              {i > 0 && n - pageNumbers[i - 1] > 1 && <span className="px-1 text-muted">…</span>}
-              <button type="button" aria-label={`Page ${n}`} aria-current={n === page ? "page" : undefined} onClick={() => setPage(n)} className={cn(pageButton, n === page ? "bg-brand text-white" : "border border-line bg-white text-ink hover:bg-slate-50")}>{n}</button>
-            </span>)}
-            <button type="button" aria-label="Next page" disabled={page >= pages} onClick={() => setPage(page + 1)} className={cn(pageButton, "border border-line bg-white disabled:opacity-40")}><ChevronRight size={16} /></button>
-          </nav>}
-          </div>
-        </div>
+        {loading ? <p className="px-1 py-1 text-xs text-muted" aria-live="polite">Loading…</p>
+          : <Pagination className="px-1 py-1" page={page} pages={pages} onPage={setPage} total={total} pageSize={pageSize} noun="recipient" sizes={PAGE_SIZES} onPageSize={changePageSize} />}
       </section>
 
     </div>

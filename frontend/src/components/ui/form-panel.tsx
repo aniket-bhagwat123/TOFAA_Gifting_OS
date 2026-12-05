@@ -4,6 +4,7 @@ import { useId, type FormEventHandler, type ReactNode } from "react";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidePanel } from "@/components/ui/side-panel";
+import { useChosenClientName } from "@/components/layout/client-chooser";
 import { cn } from "@/lib/utils";
 
 /** Panel widths: sm for one or two fields, md for a normal form, lg for long forms, xl for two-column forms. */
@@ -26,6 +27,7 @@ export function FormPanel({ open, onClose, title, description, icon, width = "md
   stepper?: ReactNode; children: ReactNode;
 }) {
   const titleId = useId();
+  const clientName = useChosenClientName();
   const defaultFooter = submitLabel && <div className="flex gap-3 max-sm:[&>button]:min-h-12">
     <Button type="button" variant="secondary" className="flex-1" disabled={locked} onClick={onClose}>{cancelLabel}</Button>
     <Button type="submit" className="flex-1" disabled={locked}>{locked ? savingLabel : submitLabel}</Button>
@@ -33,7 +35,8 @@ export function FormPanel({ open, onClose, title, description, icon, width = "md
   const body = <>
     <header className="flex items-center gap-2 border-b border-slate-100 bg-gradient-to-r from-brand-soft to-white px-3 py-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:gap-3.5 sm:px-5 sm:py-4">
       {icon && <span aria-hidden className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-2xl sm:flex bg-brand-soft text-brand ring-1 ring-brand/20">{icon}</span>}
-      <div className="min-w-0 flex-1"><h2 id={titleId} className="text-base font-semibold leading-tight tracking-tight text-slate-900">{title}</h2>{description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}</div>
+      <div className="min-w-0 flex-1"><h2 id={titleId} className="text-base font-semibold leading-tight tracking-tight text-slate-900">{title}</h2>{description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
+        {clientName && <p data-client-in-panel className="mt-1 flex w-fit max-w-full rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white sm:hidden"><span className="truncate">Client: {clientName}</span></p>}</div>
       <button type="button" aria-label="Close" disabled={locked} onClick={onClose} className="press shrink-0 rounded-full p-2 text-slate-600 max-sm:order-first sm:text-slate-400 hover:bg-white/80 hover:text-slate-700 disabled:opacity-50"><X size={20} /></button>
     </header>
     {stepper && <div className="border-y border-line/70 px-3 py-3 sm:px-6">{stepper}</div>}

@@ -12,7 +12,7 @@ import { RecipientMultiSelect } from "@/components/modules/recipient-multi-selec
 import { normaliseMobile } from "./wizard/wizard-types";
 import { Sheet } from "@/components/ui/sheet";
 import { DateTimePickerField } from "@/components/ui/date-time-picker-field";
-import { creditsFor, inputClass, inr, num, useTenantId } from "@/components/gift-requests/shared";
+import { RELATIONSHIPS, creditsFor, inputClass, inr, num, useTenantId } from "@/components/gift-requests/shared";
 import { useBudgetInfo } from "@/components/occasions/shared";
 import { DidYouMean } from "@/components/ui/did-you-mean";
 import { ContactMobile, contactMobileProblem } from "@/components/recipients/contact-mobile";
@@ -50,6 +50,7 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
   const [own, setOwn] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
   const [note, setNote] = useState("");
+  const [relationship, setRelationship] = useState(""); // "": the server uses each person's saved one
   const [date, setDate] = useState(today());
   // null until the person picks or clears a time: the default (10:00 AM) is used till then.
   const [pickedTime, setTime] = useState<string | null>(null);
@@ -76,7 +77,7 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
 
   useEffect(() => {
     if (!target) return;
-    setTitle(target.pickRecipients || target.occasionId || target.event ? target.title : ""); setBudget(target.budget ? String(target.budget) : ""); setOwn({}); setSearch(""); setNote(target.note ?? ""); setError(null); setTitleError(false);
+    setTitle(target.pickRecipients || target.occasionId || target.event ? target.title : ""); setBudget(target.budget ? String(target.budget) : ""); setOwn({}); setSearch(""); setNote(target.note ?? ""); setRelationship(""); setError(null); setTitleError(false);
     setPoc(null); setContacts({}); setShowContacts(false); setContactSearch(""); setDate(target.date && target.date >= today() ? target.date : today()); setTime(null); setOther({ line1: "", line2: "", city: "", postalCode: "" });
     setPickedGroups([]); setPickedPeople([]); setShowEach(false);
     if (!target.pickRecipients) return;
@@ -176,7 +177,7 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
       // One request per distinct amount, since each send uses a single budget.
       const byAmount = new Map<number, string[]>();
       for (const p of sendList)byAmount.set(p.amount!, [...(byAmount.get(p.amount!) ?? []), p.id]);
-      const details = { note: note.trim() || undefined, deliveryDate: date, deliveryTime: time || undefined, deliveryAddress, pocName: poc?.name.trim() || undefined, pocMobile };
+      const details = { note: note.trim() || undefined, relationship: relationship || undefined, deliveryDate: date, deliveryTime: time || undefined, deliveryAddress, pocName: poc?.name.trim() || undefined, pocMobile };
       let created = 0, skipped = 0;
       if (target?.event) {
         // A person's birthday, anniversary or event. A birthday has no event record until the first time you send for it.
@@ -235,7 +236,7 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
       </div>}
 
       <label className="block space-y-1.5 text-sm font-medium text-ink">{many ? "Budget for each person (₹)" : "Budget (₹)"}
-        <input type="number" min={1} step="any" inputMode="decimal" value={budget} onChange={(event) => { setBudget(event.target.value); setError(null); }} placeholder="Enter budget" className={inputClass} />
+        <input type="number" min={1} step="any" inputMode="decimal" onKeyDown={(event) => { if (["e", "E", "+", "-"].includes(event.key)) event.preventDefault(); }} value={budget} onChange={(event) => { setBudget(event.target.value); setError(null); }} placeholder="Enter budget" className={inputClass} />
       </label>
 
       {many && <div>
@@ -250,7 +251,7 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
             const custom = !empty && own[p.id] !== undefined && own[p.id].trim() !== budget.trim();
             return <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2">
               <span className="min-w-0 truncate text-sm capitalize text-ink">{p.name}{custom && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium normal-case text-amber-800">Adjusted</span>}{empty && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium normal-case text-slate-600">No gift</span>}</span>
-              <input aria-label={`Budget for ${p.name}`} type="number" min={1} step="any" inputMode="decimal" value={own[p.id] ?? budget} placeholder="No budget"
+              <input aria-label={`Budget for ${p.name}`} type="number" min={1} step="any" inputMode="decimal" onKeyDown={(event) => { if (["e", "E", "+", "-"].includes(event.key)) event.preventDefault(); }} value={own[p.id] ?? budget} placeholder="No budget"
                 onChange={(event) => { const v = event.target.value; setOwn((c) => { const next = { ...c }; if (v !== "" && v === budget) delete next[p.id]; else next[p.id] = v; return next; }); setError(null); }} className={`${inputClass} !w-32 shrink-0`} />
             </li>;
           })}
@@ -323,6 +324,13 @@ export function SendGiftDialog({ target, tenantId, onClose, onSent }: { target: 
           {!contactShown.length && <li><DidYouMean term={contactSearch} onPick={setContactSearch} names={people.map((x) => x.name)} /></li>}
         </ul>}
       </div>}
+
+      <label className="block space-y-1.5 text-sm font-medium text-ink"><span>Relationship <span className="font-normal text-muted">(optional)</span></span>
+        <select value={relationship} onChange={(event) => setRelationship(event.target.value)} className={inputClass}>
+          <option value="">Use the saved relationship</option>
+          {RELATIONSHIPS.map((option) => <option key={option} value={option}>{option}</option>)}
+        </select>
+      </label>
 
       <label className="block space-y-1.5 text-sm font-medium text-ink">Note for TOFAA <span className="font-normal text-muted">(optional)</span>
         <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={2000} placeholder="Enter note" className={inputClass} />

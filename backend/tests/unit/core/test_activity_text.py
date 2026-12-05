@@ -1,6 +1,6 @@
 """The activity feed says exactly what happened, using the facts saved with each change."""
 
-from src.core.activity import describe, inr, pick_details
+from src.core.activity import describe, inr, pick_details, resolve_facts
 
 TENANT_ROUTE = "/api/v1/tenants/{tenant_id}"
 
@@ -55,3 +55,20 @@ def test_only_whitelisted_facts_are_kept_and_snake_case_is_understood():
 
 def test_rupee_formatting():
     assert [inr(v) for v in (500, "5000.00", 123456, 10000000)] == ["₹500", "₹5,000", "₹1,23,456", "₹1,00,00,000"]
+
+
+def test_created_entries_find_their_request_by_code():
+    class Query:
+        def __init__(self, rows): self.rows = rows
+        def select(self, *_): return self
+        def in_(self, column, values):
+            self.rows = [r for r in self.rows if r.get(column) in values]
+            return self
+        def execute(self): return type("Result", (), {"data": self.rows})()
+
+    class Database:
+        def table(self, name): return Query([{"id": "abc", "request_code": "TG-0469"}] if name == "gift_requests" else [])
+
+    rows = [{"id": 1, "route": "/api/v1/tenants/{tenant_id}/gift-requests", "details": {"requestCode": "TG-0469", "recipientName": "Tushar"}}]
+    assert resolve_facts(Database(), rows)[1]["requestId"] == "abc"
+

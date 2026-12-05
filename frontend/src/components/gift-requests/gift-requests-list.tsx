@@ -17,7 +17,8 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterMenu } from "@/components/ui/filter-menu";
 import { HoverScrollX } from "@/components/ui/hover-scroll-x";
-import { control, pageButton, table } from "@/components/ui/table-styles";
+import { control, table } from "@/components/ui/table-styles";
+import { Pagination } from "@/components/ui/pagination";
 import { Avatar } from "@/components/ui/avatar";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -128,8 +129,6 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
   // With no requests at all the empty card holds the one "New request" button; the top one appears once there is data.
   // (The Upcoming tab has no such card, so it keeps the top button.)
   const showTopNew = canCreate && (status === "UPCOMING" || (counts?.total ?? 0) > 0);
-  const pageNumbers = Array.from({ length: pages }, (_, index) => index + 1).filter((number) => number === 1 || number === pages || Math.abs(number - page) <= 1);
-  const from = total ? (page - 1) * pageSize + 1 : 0;
   const statusOptions = [{ value: "ALL", label: "All statuses" }, ...STATUS_ORDER.map((key) => ({ value: key, label: STATUS_META[key].label }))];
 
   const tabBar = <TabBar label="Filter by status" wrapperClassName="min-w-0 max-w-full">
@@ -233,22 +232,7 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
               </tbody>
             </table>
           </HoverScrollX>
-          <div className={table.footer}>
-            <p className="text-sm tabular-nums text-muted">{items?.length ? `Showing ${from}–${from + items.length - 1} of ${total} request${total === 1 ? "" : "s"}` : items ? "Showing 0 requests" : ""}</p>
-            <label className="flex items-center gap-2 text-xs text-muted">Rows per page
-              <select aria-label="Rows per page" value={pageSize} onChange={(event) => changePageSize(Number(event.target.value))} className="h-9 rounded-md border border-line bg-white px-2 text-xs font-medium text-ink outline-none focus:border-brand">
-                {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
-              </select>
-            </label>
-            <nav aria-label="Pagination" className="flex items-center gap-1.5">
-              <Button size="sm" variant="secondary" className="min-h-9 rounded-lg px-3" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</Button>
-              {pageNumbers.map((number, index) => <span key={number} className="flex items-center gap-1.5">
-                {index > 0 && number - pageNumbers[index - 1] > 1 && <span className="text-muted">…</span>}
-                <button type="button" aria-label={`Page ${number}`} aria-current={number === page ? "page" : undefined} onClick={() => setPage(number)} className={cn(pageButton, number === page ? "bg-brand text-white" : "border border-line bg-white text-ink hover:bg-slate-50")}>{number}</button>
-              </span>)}
-              <Button size="sm" variant="secondary" className="min-h-9 rounded-lg px-3" disabled={page >= pages} onClick={() => setPage((value) => value + 1)}>Next</Button>
-            </nav>
-          </div>
+          <Pagination className="border-t border-line/70 px-4 py-3 sm:px-5" page={page} pages={pages} onPage={setPage} total={total} pageSize={pageSize} noun="request" sizes={PAGE_SIZES} onPageSize={changePageSize} />
         </Card>}
       </div>
     </div>
