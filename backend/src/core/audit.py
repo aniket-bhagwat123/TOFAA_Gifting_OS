@@ -119,6 +119,7 @@ class ActivityRead(BaseModel):
     actor_name: str
     actor_kind: str  # "TOFAA" (a TOFAA staff member, never named to clients) or "USER"
     changed_at: str
+    request_id: str | None = None  # the gift request the entry can open
 
 
 class ActivityList(BaseModel):
@@ -165,11 +166,13 @@ def list_activity(tenant_id: str, viewer_is_staff: bool, *, page: int, limit: in
         category, title, text = activity.describe(row.get("method", ""), route, facts.get(row["id"]))
         staff_made = bool(row.get("on_behalf"))
         hide_name = staff_made and not viewer_is_staff
+        opens = activity.segments(route)[:1] == ("gift-requests",) and row.get("method") != "DELETE"
         items.append(ActivityRead(
             id=str(row["id"]), summary=title, title=title, description=text, category=category,
             actor_name="TOFAA" if hide_name else people.get(str(row["actor_user_id"]), "TOFAA" if staff_made else "A team member"),
             actor_kind="TOFAA" if hide_name else "USER",
             changed_at=row["created_at"],
+            request_id=(facts.get(row["id"]) or {}).get("requestId") if opens else None,
         ))
     return ActivityList(
         items=items,

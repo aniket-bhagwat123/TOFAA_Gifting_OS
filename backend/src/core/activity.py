@@ -410,6 +410,12 @@ def resolve_facts(database: Any, rows: list[dict[str, Any]]) -> dict[int, dict[s
                 for row_id in by_recipient.get(str(person["id"]), []):
                     if person.get("name"):
                         facts[row_id].setdefault("recipientName", person["name"])
+        # "Created" entries have no id in their route: find the request by its code, so the entry can open it.
+        codes = gather("requestCode", lambda f, s: s[:1] == ("gift-requests",) and not f.get("requestId"))
+        if codes:
+            for item in database.table("gift_requests").select("id,request_code").in_("request_code", sorted(codes)).execute().data or []:
+                for row_id in codes.get(str(item.get("request_code")), []):
+                    facts[row_id]["requestId"] = str(item["id"])
         ledger = gather("ledgerEntryId")
         if ledger:
             for entry in database.table("credit_ledger_entries").select("id,credits_delta,balance_after").in_("id", sorted(ledger)).execute().data or []:
