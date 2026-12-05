@@ -5,7 +5,7 @@ import { ownerOf } from "@/services/all-clients";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Gift, Plus, Search, Calendar as CalendarIcon, ListFilter, Users, UsersRound } from "lucide-react";
+import { Gift, Plus, Search, Calendar as CalendarIcon, ListFilter, Users } from "lucide-react";
 import { moduleConfig } from "@/features/modules/module-config";
 import { loadAllModuleRecords } from "@/features/modules/module-utils";
 import { getModuleRecords } from "@/features/modules/module.service";
@@ -25,10 +25,12 @@ import { GiftRequestWizard } from "./gift-request-wizard";
 import { UpcomingPanel } from "./upcoming-panel";
 import { type GiftRequest, type GiftStatus, STATUS_META, STATUS_ORDER, StatusChip, budgetLabel, codeOf, day, roleShort, useTenantId } from "./shared";
 import { DidYouMean, listNames } from "@/components/ui/did-you-mean";
-import { CardList, CardsMessage, RecordCard } from "@/components/ui/record-card";
+import { CardList, CardsMessage } from "@/components/ui/record-card";
 import { BottomAction, BottomActionSpace, MobileFilters } from "@/components/ui/mobile-filters";
 
-const PAGE_SIZE = 5;
+const PAGE_SIZES = [10, 20, 30, 40, 50, 100]; // the API allows 100 at most
+const DEFAULT_PAGE_SIZE = 20;
+const PAGE_SIZE_KEY = "tofaa-gift-requests-page-size";
 type StatusKey = "ALL" | "UPCOMING" | GiftStatus;
 type DateKey = "ANY" | "TODAY" | "LAST_7" | "LAST_30" | "THIS_MONTH" | "CUSTOM";
 const TABS: StatusKey[] = ["ALL", "DRAFT", "SUBMITTED", "IN_REVIEW", "NEEDS_INFO", "PROPOSAL_READY", "CONFIRMED", "UPCOMING"];
@@ -70,11 +72,13 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
   const [customTo, setCustomTo] = useState("");
   const [recipientId, setRecipientId] = useState("");
   const [recipients, setRecipients] = useState<Array<{ value: string; label: string; hint?: string }>>([]);
-  const [groupId, setGroupId] = useState("");
-  const [groups, setGroups] = useState<Array<{ value: string; label: string; hint?: string }>>([]);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  // The chosen size is remembered in this browser.
+  useEffect(() => { try { const saved = Number(window.localStorage.getItem(PAGE_SIZE_KEY)); if (PAGE_SIZES.includes(saved)) setPageSize(saved); } catch { /* the default is fine */ } }, []);
+  const changePageSize = (size: number) => { setPageSize(size); setPage(1); try { window.localStorage.setItem(PAGE_SIZE_KEY, String(size)); } catch { /* ignore */ } };
   const [items, setItems] = useState<GiftRequest[] | null>(null);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<{ total: number; byStatus: Record<string, number> } | null>(null);
@@ -96,47 +100,36 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
     return () => { cancelled = true; };
   }, [user, tenantId]);
 
-  useEffect(() => {
-    if (!tenantId) return;
-    let cancelled = false;
-    setGroupId(""); // a group belongs to one client
-    getModuleRecords(`/tenants/${tenantId}/gift-spend/groups`, {}, { ttl: 30_000 }).then((rows) => {
-      if (cancelled) return;
-      setGroups((rows as Array<{ id: string; name: string; recipientIds?: string[] }>).map((g) => ({ value: g.id, label: g.name, hint: `${g.recipientIds?.length ?? 0} people` })));
-    }).catch(() => { if (!cancelled) setGroups([]); });
-    return () => { cancelled = true; };
-  }, [tenantId]);
-
   const range = useMemo(() => dateRange(dateKey, customFrom, customTo), [dateKey, customFrom, customTo]);
   const load = useCallback(async () => {
     if (!tenantId || status === "UPCOMING") return;
     try {
-      const list = await getModuleRecords(`/tenants/${tenantId}/gift-requests`, { page, limit: PAGE_SIZE, status: status === "ALL" ? undefined : status, search: query || undefined, recipientId: recipientId || undefined, groupId: groupId || undefined, dateFrom: range.dateFrom, dateTo: range.dateTo });
+      const list = await getModuleRecords(`/tenants/${tenantId}/gift-requests`, { page, limit: pageSize, status: status === "ALL" ? undefined : status, search: query || undefined, recipientId: recipientId || undefined, dateFrom: range.dateFrom, dateTo: range.dateTo });
       const data = list as { items: GiftRequest[]; pagination?: { totalRecords?: number; total_records?: number } };
       setItems(data.items ?? []);
       setTotal(Number(data.pagination?.totalRecords ?? data.pagination?.total_records ?? data.items?.length ?? 0));
       setError(null);
     } catch (err) { setError(getApiErrorMessage(err)); setItems([]); }
-  }, [tenantId, page, status, query, recipientId, groupId, range]);
+  }, [tenantId, page, pageSize, status, query, recipientId, range]);
   useEffect(() => { setItems(null); void load(); }, [load, refresh]);
   useEffect(() => {
     if (!tenantId) return;
     getModuleRecords(`/tenants/${tenantId}/gift-requests/summary`, {}).then((summary) => setCounts(summary as { total: number; byStatus: Record<string, number> })).catch(() => setCounts({ total: 1, byStatus: {} }));
   }, [tenantId, refresh]);
 
-  const filtered = (status !== "ALL" && status !== "UPCOMING") || !!query || !!recipientId || !!groupId || dateKey !== "ANY";
-  const reset = () => { setStatus("ALL"); setDateKey("ANY"); setCustomFrom(""); setCustomTo(""); setRecipientId(""); setGroupId(""); setSearch(""); setQuery(""); setPage(1); };
+  const filtered = (status !== "ALL" && status !== "UPCOMING") || !!query || !!recipientId || dateKey !== "ANY";
+  const reset = () => { setStatus("ALL"); setDateKey("ANY"); setCustomFrom(""); setCustomTo(""); setRecipientId(""); setSearch(""); setQuery(""); setPage(1); };
   const closeWizard = () => { setWizard(null); if (startNew || searchParams.get("new") === "1") router.replace("/requests"); };
 
   if (!tenantId) return <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-base text-amber-900">{isClient ? "Your account isn't linked to an organisation yet. Please contact TOFAA." : "Choose a tenant from the “Viewing” menu at the top first."}</div>;
 
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   const countOf = (key: StatusKey) => (key === "ALL" ? counts?.total : key === "UPCOMING" ? undefined : counts?.byStatus[key]) ?? 0;
   // With no requests at all the empty card holds the one "New request" button; the top one appears once there is data.
   // (The Upcoming tab has no such card, so it keeps the top button.)
   const showTopNew = canCreate && (status === "UPCOMING" || (counts?.total ?? 0) > 0);
   const pageNumbers = Array.from({ length: pages }, (_, index) => index + 1).filter((number) => number === 1 || number === pages || Math.abs(number - page) <= 1);
-  const from = total ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const from = total ? (page - 1) * pageSize + 1 : 0;
   const statusOptions = [{ value: "ALL", label: "All statuses" }, ...STATUS_ORDER.map((key) => ({ value: key, label: STATUS_META[key].label }))];
 
   const tabBar = <TabBar label="Filter by status" wrapperClassName="min-w-0 max-w-full">
@@ -153,7 +146,6 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
       { key: "date", label: "Created", value: dateKey, none: "ANY", onChange: (value) => { setDateKey(value as DateKey); setPage(1); }, options: DATE_OPTIONS },
       ...(dateKey === "CUSTOM" ? [{ key: "from", label: "From", value: customFrom, onChange: (value: string) => { setCustomFrom(value); setPage(1); } }, { key: "to", label: "To", value: customTo, onChange: (value: string) => { setCustomTo(value); setPage(1); } }] : []),
       { key: "recipient", label: "Recipient", value: recipientId, onChange: (value) => { setRecipientId(value); setPage(1); }, options: [{ value: "", label: "Any recipient" }, ...recipients] },
-      ...(groups.length ? [{ key: "group", label: "Group", value: groupId, onChange: (value: string) => { setGroupId(value); setPage(1); }, options: [{ value: "", label: "Any group" }, ...groups] }] : []),
     ]} />}
 
     <div className="grid items-start gap-6">
@@ -174,7 +166,6 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
               <input type="date" aria-label="To date" value={customTo} min={customFrom || undefined} onChange={(event) => { setCustomTo(event.target.value); setPage(1); }} className={control} />
             </div>}
             <FilterMenu icon={<Users size={16} />} label="Any recipient" searchable width="w-72" value={recipientId} options={[{ value: "", label: "Any recipient" }, ...recipients]} onChange={(value) => { setRecipientId(value); setPage(1); }} />
-            {groups.length > 0 && <FilterMenu icon={<UsersRound size={16} />} label="Any group" searchable width="w-72" triggerClassName="w-36 sm:min-w-0" value={groupId} options={[{ value: "", label: "Any group" }, ...groups]} onChange={(value) => { setGroupId(value); setPage(1); }} />}
             <FilterMenu icon={<ListFilter size={16} />} label="Any status" value={status === "ALL" ? "" : status} options={[{ value: "", label: "Any status" }, ...statusOptions.slice(1)]} onChange={(value) => { setStatus((value || "ALL") as StatusKey); setPage(1); }} />
             <Button variant="ghost" className="min-h-9 px-3 text-sm" onClick={reset} disabled={!filtered}>Reset</Button>
             </div>
@@ -183,20 +174,30 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
           {error && <div role="alert" className="mx-4 mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">We couldn't load your requests. {error}</div>}
           {items === null ? <CardsMessage><Spinner /></CardsMessage> : !items.length ? <CardsMessage>
             <EmptyState title={filtered ? "No requests match" : "No gift requests yet"} description={filtered ? "Try a different search or filter." : "Ready to send something special? Start a gift request."} action={filtered ? <Button variant="secondary" onClick={reset}>Reset filters</Button> : undefined} />
-            <DidYouMean term={query ? search : ""} onPick={setSearch} watch={`${tenantId}|${status}|${recipientId}|${groupId}|${range.dateFrom}|${range.dateTo}`} load={() => listNames(`/tenants/${tenantId}/gift-requests`, { status: status === "ALL" ? undefined : status, recipientId: recipientId || undefined, groupId: groupId || undefined, dateFrom: range.dateFrom, dateTo: range.dateTo }, (r: GiftRequest) => [r.recipientName, r.title])} />
-          </CardsMessage> : <CardList label="Gift requests">
+            <DidYouMean term={query ? search : ""} onPick={setSearch} watch={`${tenantId}|${status}|${recipientId}|${range.dateFrom}|${range.dateTo}`} load={() => listNames(`/tenants/${tenantId}/gift-requests`, { status: status === "ALL" ? undefined : status, recipientId: recipientId || undefined, dateFrom: range.dateFrom, dateTo: range.dateTo }, (r: GiftRequest) => [r.recipientName, r.title])} />
+          </CardsMessage> : <CardList label="Gift requests" className="gap-2 md:grid-cols-1">
             {items.map((request) => {
               const occasionDate = request.occasionDate ?? request.eventDate ?? request.deliveryDate;
-              return <RecordCard key={request.id} href={`/requests/${request.id}`} openLabel={`Open request ${codeOf(request)} for ${request.recipientName ?? "recipient"}`}
-                eyebrow={codeOf(request)} badge={<StatusChip status={request.status} />}
-                avatar={<Avatar name={request.recipientName} src={request.recipientAvatarUrl} className="h-11 w-11 text-sm" />}
-                title={request.recipientName ?? "—"} subtitle={[request.relationship, (request as GiftRequest & { tenantName?: string }).tenantName].filter(Boolean).join(" · ")}
-                value={<>{budgetLabel(request)}<span className="mt-0.5 block text-xs font-normal text-muted">{occasionDate ? day(occasionDate) : "—"}</span></>}>
-                <p className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 truncate text-xs text-muted">Requested by {request.createdByName ?? "—"}</span>
-                  <span className="flex min-w-0 max-w-[48%] shrink-0 items-center gap-1.5 text-ink"><Gift size={15} aria-hidden className="shrink-0 text-brand" /><span className="truncate">{request.occasionName ?? request.eventName ?? "—"}</span></span>
-                </p>
-              </RecordCard>;
+              const occasion = request.occasionName ?? request.eventName ?? "—";
+              const about = [request.relationship, (request as GiftRequest & { tenantName?: string }).tenantName].filter(Boolean).join(" · ");
+              // One row per request. Under 480px the occasion and requester do not fit beside the rest: they take a second line.
+              return <li key={request.id} className="relative flex min-w-0 items-center gap-2.5 rounded-xl border max-[479px]:flex-wrap max-[479px]:gap-y-1.5 border-line bg-white px-3 py-2 transition active:bg-brand-soft/30">
+                <Link href={`/requests/${request.id}`} aria-label={`Open request ${codeOf(request)} for ${request.recipientName ?? "recipient"}`} className="absolute inset-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" />
+                <Avatar name={request.recipientName} src={request.recipientAvatarUrl} className="h-9 w-9 text-xs" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold leading-snug text-ink">{request.recipientName ?? "—"}</p>
+                  <p className="truncate text-xs tabular-nums text-muted">{codeOf(request)}{about && ` · ${about}`}</p>
+                </div>
+                <div className="min-w-0 flex-1 max-[479px]:order-last max-[479px]:flex max-[479px]:basis-full max-[479px]:items-center max-[479px]:justify-between max-[479px]:gap-3 max-[479px]:border-t max-[479px]:border-line/70 max-[479px]:pt-1.5">
+                  <p className="flex min-w-0 items-center gap-1.5 text-sm leading-snug text-ink max-[479px]:text-xs"><Gift size={14} aria-hidden className="shrink-0 text-brand" /><span className="truncate">{occasion}</span></p>
+                  <p className="truncate text-xs text-muted max-[479px]:shrink-0 max-[479px]:max-w-[55%]">By {request.createdByName ?? "—"}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-semibold leading-snug tabular-nums text-ink">{budgetLabel(request)}</p>
+                  <p className="text-xs tabular-nums text-muted">{occasionDate ? day(occasionDate) : "—"}</p>
+                </div>
+                <span className="shrink-0"><StatusChip status={request.status} /></span>
+              </li>;
             })}
           </CardList>}
           <HoverScrollX wrapperClassName="max-lg:hidden">
@@ -206,7 +207,7 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
               </tr></thead>
               <tbody>
                 {items === null ? <tr><td colSpan={6} className="h-72 p-0"><div className="flex h-72 w-full items-center justify-center"><Spinner /></div></td></tr> : !items.length ? <tr><td colSpan={6} className="p-2">
-                  <><EmptyState title={filtered ? "No requests match" : "No gift requests yet"} description={filtered ? "Try a different status, recipient, group or search." : "Ready to send something special? Start a gift request."} action={filtered ? <Button variant="secondary" onClick={reset}>Reset filters</Button> : undefined} /><DidYouMean term={query ? search : ""} onPick={setSearch} watch={`${tenantId}|${status}|${recipientId}|${groupId}|${range.dateFrom}|${range.dateTo}`} load={() => listNames(`/tenants/${tenantId}/gift-requests`, { status: status === "ALL" ? undefined : status, recipientId: recipientId || undefined, groupId: groupId || undefined, dateFrom: range.dateFrom, dateTo: range.dateTo }, (r: GiftRequest) => [r.recipientName, r.title])} /></>
+                  <><EmptyState title={filtered ? "No requests match" : "No gift requests yet"} description={filtered ? "Try a different status, recipient or search." : "Ready to send something special? Start a gift request."} action={filtered ? <Button variant="secondary" onClick={reset}>Reset filters</Button> : undefined} /><DidYouMean term={query ? search : ""} onPick={setSearch} watch={`${tenantId}|${status}|${recipientId}|${range.dateFrom}|${range.dateTo}`} load={() => listNames(`/tenants/${tenantId}/gift-requests`, { status: status === "ALL" ? undefined : status, recipientId: recipientId || undefined, dateFrom: range.dateFrom, dateTo: range.dateTo }, (r: GiftRequest) => [r.recipientName, r.title])} /></>
                 </td></tr> : items.map((request) => {
                   const occasion = request.occasionName ?? request.eventName;
                   const occasionDate = request.occasionDate ?? request.eventDate ?? request.deliveryDate;
@@ -234,6 +235,11 @@ export function GiftRequestsList({ startNew = false }: { startNew?: boolean }) {
           </HoverScrollX>
           <div className={table.footer}>
             <p className="text-sm tabular-nums text-muted">{items?.length ? `Showing ${from}–${from + items.length - 1} of ${total} request${total === 1 ? "" : "s"}` : items ? "Showing 0 requests" : ""}</p>
+            <label className="flex items-center gap-2 text-xs text-muted">Rows per page
+              <select aria-label="Rows per page" value={pageSize} onChange={(event) => changePageSize(Number(event.target.value))} className="h-9 rounded-md border border-line bg-white px-2 text-xs font-medium text-ink outline-none focus:border-brand">
+                {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+              </select>
+            </label>
             <nav aria-label="Pagination" className="flex items-center gap-1.5">
               <Button size="sm" variant="secondary" className="min-h-9 rounded-lg px-3" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</Button>
               {pageNumbers.map((number, index) => <span key={number} className="flex items-center gap-1.5">

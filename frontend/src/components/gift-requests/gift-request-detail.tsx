@@ -4,7 +4,7 @@ import { ownerOf } from "@/services/all-clients";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, Gift, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Gift, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { getModuleRecords, mutateModule } from "@/features/modules/module.service";
 import { getApiErrorMessage } from "@/services/api-client";
@@ -151,11 +151,14 @@ export function GiftRequestDetail({ requestId }: { requestId: string }) {
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <Link href="/requests" className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink"><ChevronLeft size={16} /> Gift requests</Link>
         <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-bold text-ink sm:text-3xl">{request.title}</h2><StatusChip status={status} /></div>
         <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-muted"><span className="rounded-full bg-brand-soft px-2.5 py-0.5 font-bold text-brand">{codeOf(request)}</span> Requested by {request.createdByName ?? "—"}{request.createdByRole === "CLIENT" ? " (EA)" : ""} · {day(request.createdAt)} · For {request.recipientName ?? "—"}</p>
       </div>
-      {isClient && CANCELLABLE.includes(status) && <Button variant="secondary" onClick={() => open({ kind: "cancel" })}>Cancel request</Button>}
+      <div className="flex flex-wrap items-center gap-2">
+        {isClient && CANCELLABLE.includes(status) && <Button variant="secondary" onClick={() => open({ kind: "cancel" })}>Cancel request</Button>}
+        {/* computers only: phones and tablets have the arrow in the top header */}
+        <Link href="/requests" className="press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-slate-50 max-lg:hidden"><ArrowLeft size={16} /> Back</Link>
+      </div>
     </div>
 
     <Card className="px-4 py-4 sm:px-6 sm:py-5">

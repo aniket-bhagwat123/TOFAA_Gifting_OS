@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Cake, CalendarDays, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, Gem, Gift, MoreVertical, Pencil, Phone, Archive, ArchiveRestore, Trash2, Upload, X } from "lucide-react";
+import { Cake, CalendarDays, Check, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, Gem, Gift, MoreVertical, Pencil, Phone, Archive, ArchiveRestore, Trash2, Upload, X } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { HoverScrollX } from "@/components/ui/hover-scroll-x";
@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Sheet } from "@/components/ui/sheet";
 import { iconButton, table } from "@/components/ui/table-styles";
 import { cn } from "@/lib/utils";
+import { useLongPress } from "@/hooks/use-long-press";
 import { type DirectoryRow, longDate, occasionsOf, prettyMobile, relationshipMeta, shortMonthDay } from "./recipient-utils";
 
 export type SortKey = "name" | "mobile" | "city" | "nextOccasion" | "updated";
@@ -112,6 +113,33 @@ function PersonRow({ row, selected, onToggle, onOpen }: { row: DirectoryRow; sel
   </li>;
 }
 
+/** Phones (under 768px): the same compact card as a gift request. Under 480px the occasion and client take a second line. */
+function PersonCard({ row, selected, selecting, onToggle, onOpen }: { row: DirectoryRow; selected: boolean; selecting: boolean; onToggle: (id: string) => void; onOpen: (row: DirectoryRow) => void }) {
+  const id = String(row.id);
+  const all = occasionsOf(row);
+  const occasion = row.nextOccasion ? { name: row.nextOccasion.label, date: row.nextOccasion.date } : all[0];
+  const tenant = row.tenantName ? String(row.tenantName) : ""; // set while all clients are shown
+  const press = useLongPress(() => onToggle(id));
+  return <li className={cn("relative flex min-w-0 select-none [-webkit-touch-callout:none] items-center gap-2.5 rounded-xl border px-3 py-2 transition active:bg-brand-soft/30 max-[479px]:flex-wrap max-[479px]:gap-y-1.5", selected ? "border-brand bg-brand-soft/40" : "border-line bg-white")}>
+    {/* Hold to start selecting; while selecting, a tap adds or removes. */}
+    <button type="button" {...press.handlers} onClick={() => { if (press.tapped()) { if (selecting) onToggle(id); else onOpen(row); } }} aria-label={`${selecting ? "Select" : "Open"} ${row.name ?? "recipient"}`} aria-pressed={selecting ? selected : undefined} className="absolute inset-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" />
+    <input type="checkbox" aria-label={`Select ${row.name}`} checked={selected} onChange={() => onToggle(id)} className="sr-only" />
+    <span className="relative shrink-0">
+      <Avatar name={String(row.name ?? "")} src={row.avatarUrl ?? undefined} className="h-9 w-9 text-xs" />
+      {selected && <span aria-hidden className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-brand text-white"><Check size={10} strokeWidth={4} /></span>}
+    </span>
+    <div className="min-w-0 flex-1">
+      <p className="flex items-center gap-1.5 text-sm font-semibold capitalize leading-snug text-ink"><span className="truncate">{String(row.name ?? "Unnamed")}</span>{row.isPrimary && <span className="shrink-0 rounded-full bg-brand-soft px-1.5 text-[11px] font-medium text-brand">Primary</span>}</p>
+      <p className="truncate text-xs tabular-nums text-muted">{prettyMobile(row.mobileNumber)}</p>
+    </div>
+    <div className="min-w-0 flex-1 max-[479px]:order-last max-[479px]:flex max-[479px]:basis-full max-[479px]:items-center max-[479px]:justify-between max-[479px]:gap-3 max-[479px]:border-t max-[479px]:border-line/70 max-[479px]:pt-1.5">
+      <p className="flex min-w-0 items-center gap-1.5 text-xs text-ink"><Gift size={14} aria-hidden className="shrink-0 text-brand" /><span className="truncate">{occasion ? `${occasion.name} · ${shortMonthDay(occasion.date)}` : "No occasion saved"}</span></p>
+      {tenant && <p className="truncate text-xs text-muted max-[479px]:max-w-[55%] max-[479px]:shrink-0">{tenant}</p>}
+    </div>
+    <span className="shrink-0"><StatusCell status={row.status} /></span>
+  </li>;
+}
+
 export function RecipientsTable({ rows, loading, selected, onToggle, onTogglePage, sort, onSort, archivedView, filtered, canAdd, onOpen, onGift, onArchive, onDelete, onAdd, onImport }: {
   rows: DirectoryRow[]; loading: boolean; selected: Set<string>; onToggle: (id: string) => void; onTogglePage: () => void;
   sort: SortState; onSort: (key: SortKey) => void; archivedView: boolean; filtered: boolean; canAdd: boolean;
@@ -119,11 +147,16 @@ export function RecipientsTable({ rows, loading, selected, onToggle, onTogglePag
 }) {
   const allOnPage = rows.length > 0 && rows.every((row) => selected.has(String(row.id)));
   return <>
-    {/* Phones and tablets: one line-divided list. Edit is a tap; gift, archive and delete are on the selection bar. */}
+    {/* Phones: compact cards; tablets: one line-divided list. Edit is a tap; gift, archive and delete are on the selection bar. */}
     {loading ? <ul aria-label="Loading recipients" className="space-y-3 p-3 lg:hidden">{Array.from({ length: 3 }).map((_, i) => <li key={i} className="h-20 animate-pulse rounded-xl bg-slate-100" />)}</ul>
-      : rows.length > 0 && <ul aria-label="Recipients" className="divide-y divide-line px-3 lg:hidden">
-        {rows.map((row) => <PersonRow key={String(row.id)} row={row} selected={selected.has(String(row.id))} onToggle={onToggle} onOpen={onOpen} />)}
-      </ul>}
+      : rows.length > 0 && <>
+        <ul aria-label="Recipients" className="space-y-2 p-3 md:hidden">
+          {rows.map((row) => <PersonCard key={String(row.id)} row={row} selected={selected.has(String(row.id))} selecting={selected.size > 0} onToggle={onToggle} onOpen={onOpen} />)}
+        </ul>
+        <ul aria-label="Recipients" className="divide-y divide-line px-3 max-md:hidden lg:hidden">
+          {rows.map((row) => <PersonRow key={String(row.id)} row={row} selected={selected.has(String(row.id))} onToggle={onToggle} onOpen={onOpen} />)}
+        </ul>
+      </>}
     <HoverScrollX wrapperClassName="max-lg:hidden">
     <table className={cn(table.root, "min-w-[62rem]")}>
       <thead className={table.head}><tr className={table.headRow}>

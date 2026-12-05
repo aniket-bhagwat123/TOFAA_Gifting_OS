@@ -247,16 +247,25 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
   const archivedView = filters.status === "ARCHIVED";
   const selectedCount = selected.size;
   const pill = "press inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-white px-2.5 text-xs font-medium text-ink hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50";
+  // One action tile in the phone's selection bar: icon over a short label, as on iPhone.
+  const tile = "press flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium text-ink active:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40";
+  const sendGift = () => { const row = rows.find((r) => selected.has(String(r.id))); if (row) giftFor(row); else router.push(`/requests?new=1&recipientId=${[...selected][0]}`); };
+  const groupChoices = () => <>
+              <button type="button" className="flex min-h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium text-brand hover:bg-slate-50" onClick={() => { setGroupPreset([...selected]); setGroupSheet("new"); }}><Plus size={15} /> New group…</button>
+              <div className="scroll-clean max-h-56 overflow-y-auto">{groups.map((group) => <button key={group.id} type="button" className="flex min-h-9 w-full items-center justify-between gap-3 rounded-lg px-3 text-left text-sm text-ink hover:bg-slate-50" onClick={() => void addToGroup(group)}><span className="truncate">{group.name}</span><span className="shrink-0 text-xs text-muted">{group.recipientIds.length}</span></button>)}</div>
+  </>;
+  const archiveSelected = async () => void setArchived(await fetchSelected(), !archivedView);
+  const askDelete = async () => setConfirm(await fetchSelected());
   return <>
     {/* Tabs and quick filters row */}
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 max-lg:flex-nowrap max-lg:gap-x-2">
-      <div className="min-w-0"><PeopleTabs active="recipients" counts={{ recipients: summary?.active, groups: groups.length }} className="w-fit shrink-0 max-lg:!rounded-full max-lg:[&_a]:!rounded-full max-lg:[&_a]:px-4 max-lg:[&_svg]:hidden" /></div>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 max-lg:flex-nowrap max-lg:gap-x-2 max-md:gap-x-0">
+      <div className="min-w-0 max-md:flex-1"><PeopleTabs active="recipients" counts={{ recipients: summary?.active, groups: groups.length }} className="w-fit shrink-0 max-lg:!rounded-full max-lg:[&_a]:!rounded-full md:max-lg:[&_a]:px-4" /></div>
       <div className="flex flex-wrap items-center justify-end gap-2 max-lg:shrink-0 max-lg:flex-nowrap max-lg:gap-1.5">
       <FilterMenu triggerClassName="max-lg:hidden sm:min-w-0 sm:shrink-0" icon={<Heart size={16} />} label="Relationship" value={filters.relationship} options={[{ value: "", label: "Relationship" }, ...RELATIONSHIPS.filter((r) => !summary || summary.relationships.includes(r.value) || r.value === filters.relationship).map((r) => ({ value: r.value, label: r.label }))]} onChange={(value) => setFilter({ relationship: value })} />
       <FilterMenu triggerClassName="max-lg:hidden sm:min-w-0 sm:shrink-0" icon={<MapPin size={16} />} label="City" searchable value={filters.city} options={[{ value: "", label: "City" }, ...(summary?.cities ?? []).map((c) => ({ value: c, label: c }))]} onChange={(value) => setFilter({ city: value })} />
       <Button variant="secondary" className="shrink-0 max-lg:hidden" onClick={() => setImportOpen(true)} disabled={!ready}><Upload size={16} /> Import</Button>
       <FormatMenu disabled={!ready || busy} onPick={(format) => void exportAs(format, true)} className="press inline-flex min-h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-line bg-white px-3.5 text-sm font-medium text-ink hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 max-lg:hidden"><Download size={16} /> Export</FormatMenu>
-      <BottomAction className="border-t-0 bg-canvas"><Button className="shrink-0 whitespace-nowrap max-lg:min-h-12 max-lg:w-full max-lg:!rounded-full" disabled={!ready} onClick={() => setCreateOpen(true)}><Plus size={16} /> Add Recipient</Button></BottomAction>
+      <BottomAction className={cn("border-t-0 bg-canvas", selectedCount > 0 && "max-md:hidden")}><Button className="shrink-0 whitespace-nowrap max-lg:min-h-12 max-lg:w-full max-lg:!rounded-full" disabled={!ready} onClick={() => setCreateOpen(true)}><Plus size={16} /> Add Recipient</Button></BottomAction>
       </div>
     </div>
 
@@ -288,23 +297,45 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
         </div>
 
         {/* Selection bar */}
-        {selectedCount > 0 && <div role="region" aria-label="Selected recipients" aria-live="polite" className="flex flex-wrap items-center gap-1.5 rounded-xl border border-brand/20 bg-brand-soft/60 px-4 py-2.5">
+        {selectedCount > 0 && <div role="region" aria-label="Selected recipients" aria-live="polite" className="flex flex-wrap items-center gap-1.5 rounded-xl border border-brand/20 bg-brand-soft/60 px-4 py-2.5 max-md:hidden">
           <span aria-hidden className="flex h-5 w-5 items-center justify-center rounded bg-brand text-white"><Check size={14} strokeWidth={3} /></span>
           <span className="font-semibold text-ink text-xs">{selectedCount} selected</span>
           {selectedCount < total && <button type="button" disabled={busy} onClick={() => void selectAllMatching()} className="press inline-flex h-8 items-center rounded-md px-2.5 text-xs font-semibold text-brand hover:bg-white/70 disabled:opacity-50">Select all {total} recipients</button>}
           <Popover>
             <PopoverTrigger asChild><button type="button" disabled={busy} className={pill}><UserPlus size={16} className="text-brand" /> Add to Group</button></PopoverTrigger>
             <PopoverContent align="start" className="w-64 p-2">
-              <button type="button" className="flex min-h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium text-brand hover:bg-slate-50" onClick={() => { setGroupPreset([...selected]); setGroupSheet("new"); }}><Plus size={15} /> New group…</button>
-              <div className="scroll-clean max-h-56 overflow-y-auto">{groups.map((group) => <button key={group.id} type="button" className="flex min-h-9 w-full items-center justify-between gap-3 rounded-lg px-3 text-left text-sm text-ink hover:bg-slate-50" onClick={() => void addToGroup(group)}><span className="truncate">{group.name}</span><span className="shrink-0 text-xs text-muted">{group.recipientIds.length}</span></button>)}</div>
+              {groupChoices()}
             </PopoverContent>
           </Popover>
           <FormatMenu align="start" disabled={busy} onPick={(format) => void exportAs(format)} className={pill}><Download size={16} className="text-brand" /> Export</FormatMenu>
-          <button type="button" disabled={selectedCount !== 1} title={selectedCount === 1 ? undefined : "A gift request is for one person. Tick one recipient."} onClick={() => { const row = rows.find((r) => selected.has(String(r.id))); if (row) giftFor(row); else router.push(`/requests?new=1&recipientId=${[...selected][0]}`); }} className={pill}><Gift size={16} className="text-brand" /> Send Gift</button>
-          <button type="button" disabled={busy} onClick={async () => void setArchived(await fetchSelected(), !archivedView)} className={pill}>{archivedView ? <ArchiveRestore size={16} className="text-brand" /> : <Archive size={16} className="text-brand" />}{archivedView ? "Restore" : "Archive"}</button>
-          <button type="button" aria-label="Delete selected recipients" title="Delete selected" disabled={busy} onClick={async () => setConfirm(await fetchSelected())} className="press flex h-8 w-8 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50 disabled:opacity-50"><Trash2 size={15} /></button>
+          <button type="button" disabled={selectedCount !== 1} title={selectedCount === 1 ? undefined : "A gift request is for one person. Tick one recipient."} onClick={sendGift} className={pill}><Gift size={16} className="text-brand" /> Send Gift</button>
+          <button type="button" disabled={busy} onClick={() => void archiveSelected()} className={pill}>{archivedView ? <ArchiveRestore size={16} className="text-brand" /> : <Archive size={16} className="text-brand" />}{archivedView ? "Restore" : "Archive"}</button>
+          <button type="button" aria-label="Delete selected recipients" title="Delete selected" disabled={busy} onClick={() => void askDelete()} className="press flex h-8 w-8 items-center justify-center rounded-lg text-rose-700 hover:bg-rose-50 disabled:opacity-50"><Trash2 size={15} /></button>
           <button type="button" aria-label="Clear selection" onClick={() => setSelected(new Set())} className="press flex h-8 w-8 items-center justify-center rounded-lg text-ink hover:bg-black/5"><X size={16} /></button>
         </div>}
+
+        {/* Phones: the actions stay at the bottom of the screen, in place of "Add Recipient". */}
+        {selectedCount > 0 && <>
+          <BottomAction className="px-2 py-1.5 md:hidden">
+            <div role="region" aria-label="Selected recipients" className="md:hidden">
+              <div className="flex items-center gap-1">
+                <button type="button" aria-label="Clear selection" onClick={() => setSelected(new Set())} className="press flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink active:bg-slate-100"><X size={20} /></button>
+                <p className="min-w-0 flex-1 truncate text-base font-semibold tabular-nums text-ink" aria-live="polite">{selectedCount} selected</p>
+                {selectedCount < total && <button type="button" disabled={busy} onClick={() => void selectAllMatching()} className="press h-10 shrink-0 rounded-lg px-3 text-sm font-semibold text-brand disabled:opacity-50">Select all ({total})</button>}
+              </div>
+              <div className="grid grid-cols-5 gap-1 border-t border-line/70 pt-1">
+                <Popover>
+                  <PopoverTrigger asChild><button type="button" disabled={busy} className={tile}><UserPlus size={20} className="text-brand" />Group</button></PopoverTrigger>
+                  <PopoverContent align="start" className="w-64 p-2">{groupChoices()}</PopoverContent>
+                </Popover>
+                <FormatMenu align="start" disabled={busy} onPick={(format) => void exportAs(format)} className={tile}><Download size={20} className="text-brand" />Export</FormatMenu>
+                <button type="button" disabled={selectedCount !== 1} title={selectedCount === 1 ? undefined : "A gift request is for one person."} onClick={sendGift} className={tile}><Gift size={20} className="text-brand" />Gift</button>
+                <button type="button" disabled={busy} onClick={() => void archiveSelected()} className={tile}>{archivedView ? <ArchiveRestore size={20} className="text-brand" /> : <Archive size={20} className="text-brand" />}{archivedView ? "Restore" : "Archive"}</button>
+                <button type="button" disabled={busy} onClick={() => void askDelete()} className={cn(tile, "text-rose-700")}><Trash2 size={20} />Delete</button>
+              </div>
+            </div>
+          </BottomAction>
+        </>}
 
         {ready && !loading && !error && !rows.length && (
           <DidYouMean term={query ? search : ""} onPick={setSearch} watch={`${ready.recipients}|${JSON.stringify(filters)}`}
@@ -342,6 +373,7 @@ export function RecipientsView({ startNew = false }: { startNew?: boolean }) {
     </div>
 
     <BottomActionSpace />
+    {selectedCount > 0 && <div aria-hidden className="h-14 md:hidden" />} {/* the selection bar is taller than the button */}
     {createAsk.dialog}{importAsk.dialog}{groupAsk.dialog}
     <RecipientCreatePanel open={createOpen && createAsk.ready} endpoints={endpointsFor(createAsk.tenantId)} userId={user?.id} onClose={() => { setCreateOpen(false); if (startNew) router.replace("/recipients"); }} onSaved={refresh}
       />

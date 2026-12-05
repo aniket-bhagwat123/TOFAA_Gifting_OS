@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { Check, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/avatar";
+import { cn } from "@/lib/utils";
+import { prettyMobile } from "./recipient-utils";
 import { getApiErrorMessage } from "@/services/api-client";
 import type { RecipientGroup } from "./group-sheet";
 import { DidYouMean } from "@/components/ui/did-you-mean";
@@ -51,22 +54,26 @@ export function AddRecipientsSheet({ group, recipients, loading, onClose, onSubm
     <form noValidate onSubmit={submit} className="mt-4 space-y-4">
       <div className="relative">
         <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search recipients to add" placeholder="Search by name, mobile or city" autoFocus className="min-h-11 w-full rounded-xl border border-line bg-slate-50 py-2 pl-10 pr-3 text-base outline-none focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/15" />
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search recipients to add" placeholder="Search by name, mobile or city" autoFocus className="min-h-11 w-full max-md:rounded-full rounded-xl border border-line bg-slate-50 py-2 pl-10 pr-3 text-base outline-none focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/15" />
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-line">
+      <div className="overflow-hidden rounded-xl border border-line max-md:border-0">
         {loading ? <div className="space-y-2 p-4" aria-busy="true">{[0, 1, 2, 3].map((i) => <div key={i} className="h-10 animate-pulse rounded-lg bg-slate-100" />)}</div>
           : !shown.length ? <><p className="px-4 py-10 text-center text-muted">{!available.length ? ((recipients ?? []).length ? "Everyone is already in this group." : "No recipients yet.") : "No recipients match your search."}</p><DidYouMean term={query} onPick={setQuery} names={available.map((r) => String(r.name ?? ""))} /></>
             : <>
-              <label className="flex cursor-pointer items-center gap-3 border-b border-line bg-slate-50 px-4 py-2.5 text-sm font-medium text-ink">
-                <input type="checkbox" checked={allShown} onChange={toggleShown} className="h-4 w-4 accent-brand" />
+              <label className="flex cursor-pointer items-center gap-3 border-b border-line bg-slate-50 px-4 py-2.5 text-sm font-medium text-ink max-md:min-h-10 max-md:justify-end max-md:border-0 max-md:bg-transparent max-md:px-1 max-md:py-0 max-md:font-semibold max-md:text-brand">
+                <input type="checkbox" checked={allShown} onChange={toggleShown} className="h-4 w-4 accent-brand max-md:sr-only" />
                 {query ? "Select all matches" : "Select all"} ({shown.length})
               </label>
-              <ul className="scroll-clean max-h-72 divide-y divide-line overflow-y-auto">
+              <ul className="scroll-clean max-h-72 divide-y divide-line overflow-y-auto max-md:max-h-[45dvh] max-md:space-y-2 max-md:divide-y-0">
                 {shown.map((r) => { const id = String(r.id); return <li key={id}>
-                  <label className="flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                    <input type="checkbox" checked={picked.has(id)} onChange={() => toggle(id)} className="h-4 w-4 shrink-0 accent-brand" />
-                    <span className="min-w-0"><span className="block truncate text-sm font-medium text-ink">{String(r.name ?? "Unnamed")}</span><span className="block truncate text-xs text-muted">{[String(r.mobileNumber ?? ""), cityOf(r)].filter(Boolean).join(" · ")}</span></span>
+                  <label className={cn("flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-slate-50 max-md:select-none max-md:gap-2.5 max-md:rounded-xl max-md:border max-md:px-3 max-md:py-2", picked.has(id) ? "max-md:border-brand max-md:bg-brand-soft/40" : "max-md:border-line")}>
+                    <input type="checkbox" checked={picked.has(id)} onChange={() => toggle(id)} className="h-4 w-4 shrink-0 accent-brand max-md:sr-only" />
+                    <span className="relative shrink-0 md:hidden">
+                      <Avatar name={String(r.name ?? "")} src={typeof r.avatarUrl === "string" ? r.avatarUrl : undefined} className="h-9 w-9 text-xs" />
+                      {picked.has(id) && <span aria-hidden className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-brand text-white"><Check size={10} strokeWidth={4} /></span>}
+                    </span>
+                    <span className="min-w-0"><span className="block truncate text-sm font-medium capitalize text-ink max-md:font-semibold">{String(r.name ?? "Unnamed")}</span><span className="block truncate text-xs text-muted">{[prettyMobile(r.mobileNumber), cityOf(r)].filter(Boolean).join(" · ")}</span></span>
                   </label>
                 </li>; })}
               </ul>
@@ -74,8 +81,8 @@ export function AddRecipientsSheet({ group, recipients, loading, onClose, onSubm
       </div>
 
       <div className="flex flex-col-reverse gap-3 border-t border-line/70 pt-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted" aria-live="polite">{picked.size ? `${picked.size} selected` : "Tick the people to add."}</p>
-        <div className="flex flex-col-reverse gap-3 sm:flex-row">
+        <p className="text-sm text-muted" aria-live="polite">{picked.size ? `${picked.size} selected` : "Choose the people to add."}</p>
+        <div className="flex flex-col-reverse gap-3 max-md:[&>button]:min-h-12 max-md:[&>button]:!rounded-full sm:flex-row">
           <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={busy || !picked.size}>{busy ? "Adding…" : picked.size ? `Add ${picked.size} ${picked.size === 1 ? "recipient" : "recipients"}` : "Add recipients"}</Button>
         </div>
